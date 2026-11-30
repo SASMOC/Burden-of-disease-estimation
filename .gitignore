@@ -1,0 +1,16 @@
+# data, caches and generated outputs must never be committed
+*.csv
+*.parquet
+*.rds
+*.RData
+*.RDataTmp*
+*.xlsx
+*.xls
+.Rhistory
+.DS_Store
+Cache/
+Outputs/
+incoming/
+dashboard/index.html
+dashboard/lib/
+!config/*.csv

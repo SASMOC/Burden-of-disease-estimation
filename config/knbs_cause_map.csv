@@ -1,0 +1,50 @@
+pattern,cause_name
+^(pneumonia|respiratory infections)$,Lower respiratory infections
+^(cancer)$,Neoplasms
+^(malaria)$,Malaria
+^(sepsis|septicaemia|septicaemia unspecified|septic shock|septic shock unspecified)$,Sepsis and other infectious complications
+^(tuberculosis|tuberclosis|tb)$,Tuberculosis
+^hiv/aids$,HIV/AIDS
+^(kidney diseases|renal diseases|kidney & urinary tract infections|kidney and urinary tract infections)$,Chronic kidney disease
+^(urinary obstruction|urinary obstruction unspecified|urinary tract infections)$,Urinary diseases and male infertility
+^(heart disease|heart diseases|cardio vascular diseases|hypertension|deep vein thrombosis)$,Cardiovascular diseases
+^(stroke|stroke unspecified|cerebrovascular disease)$,Stroke
+^diabetes$,Diabetes mellitus
+^asthma$,Asthma
+^(prematurity & birth asphyxia|prematurity and asphyxia|neonatal conditions|neonatal sepsis|neonatal jaundice)$,Neonatal disorders
+^(road traffic accident|road traffic accidents)$,Road injuries
+^(diarrhoea|gastroenteritis|gasteroenteritis|severe dehydration)$,Diarrhoeal diseases
+^(liver failure & liver disease|liver diseases|liver cirrhosis)$,Cirrhosis and other chronic liver diseases
+^(meningitis|menengitis)$,Meningitis
+^suicide$,Self-harm
+^alcoholism$,Alcohol use disorders
+^drowning$,Drowning
+^poisoning$,Poisonings
+^malnutrition$,Protein-energy malnutrition
+^epilepsy$,Epilepsy
+^(fire/burns|burns)$,Fire heat and hot substances
+^tetanus$,Tetanus
+^(maternal conditions|pregnancy birth complications|abortion)$,Maternal disorders
+^measles$,Measles
+^(homicide|fatal injuries due to assault|gunshot wounds)$,Interpersonal violence
+^war and conflict$,Conflict and terrorism
+^(alzheimer and other dementia)$,Alzheimer's disease and other dementias
+^typhoid$,Typhoid and paratyphoid
+^dengue fever$,Dengue
+^cholera$,Cholera
+^hernia$,Hernia
+^appendicitis$,Appendicitis
+^intestinal obstruction$,Paralytic ileus and intestinal obstruction
+^(ulcers|ulcers complications)$,Upper digestive system diseases
+^bedsores$,Decubitus ulcer
+^(injuries|unspecified injuries)$,Injuries
+^animal attack$,Animal contact
+^(electrocution/lightning|electrocution/ lightning)$,Other unintentional injuries
+^anaemia$,Other anaemias
+^vitamin deficiency$,Other nutritional deficiencies
+^cataracts$,Cataract
+^cleft palate$,Orofacial clefts
+^anencephaly$,Neural tube defects
+^bipolar affective disorder$,Bipolar disorder
+^dental caries$,Oral disorders
+^(arthritis|unascertained complications of arthritis)$,Musculoskeletal disorders

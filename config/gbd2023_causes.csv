@@ -1,0 +1,210 @@
+level,cause_name,parent,icd11_prefixes
+1,Communicable maternal neonatal and nutritional diseases,,
+1,Non-communicable diseases,,
+1,Injuries,,
+2,HIV/AIDS and sexually transmitted infections,Communicable maternal neonatal and nutritional diseases,
+2,Respiratory infections and tuberculosis,Communicable maternal neonatal and nutritional diseases,
+2,Enteric infections,Communicable maternal neonatal and nutritional diseases,
+2,Neglected tropical diseases and malaria,Communicable maternal neonatal and nutritional diseases,
+2,Other infectious diseases,Communicable maternal neonatal and nutritional diseases,
+2,Maternal and neonatal disorders,Communicable maternal neonatal and nutritional diseases,
+2,Nutritional deficiencies,Communicable maternal neonatal and nutritional diseases,
+2,Neoplasms,Non-communicable diseases,
+2,Cardiovascular diseases,Non-communicable diseases,
+2,Chronic respiratory diseases,Non-communicable diseases,
+2,Digestive diseases,Non-communicable diseases,
+2,Neurological disorders,Non-communicable diseases,
+2,Mental disorders,Non-communicable diseases,
+2,Substance use disorders,Non-communicable diseases,
+2,Diabetes and kidney diseases,Non-communicable diseases,
+2,Skin and subcutaneous diseases,Non-communicable diseases,
+2,Sense organ diseases,Non-communicable diseases,
+2,Musculoskeletal disorders,Non-communicable diseases,
+2,Other non-communicable diseases,Non-communicable diseases,
+2,Transport injuries,Injuries,
+2,Unintentional injuries,Injuries,
+2,Self-harm and interpersonal violence,Injuries,
+3,HIV/AIDS,HIV/AIDS and sexually transmitted infections,1c60;1c61;1c62
+3,Sexually transmitted infections excluding HIV,HIV/AIDS and sexually transmitted infections,1a6;1a7;1a8;1a9
+3,Lower respiratory infections,Respiratory infections and tuberculosis,ca40;ca41;ca42;ca43;ca44;ca45;ca46;ca4z;1e30;1e31;1e32;1e33
+3,Upper respiratory infections,Respiratory infections and tuberculosis,ca00;ca01;ca02;ca03;ca04;ca05;ca06;ca07;ca08;ca09;ca0a
+3,Otitis media,Respiratory infections and tuberculosis,ab0;aa8
+3,Tuberculosis,Respiratory infections and tuberculosis,1b1
+3,Diarrhoeal diseases,Enteric infections,1a01;1a02;1a03;1a04;1a05;1a06;1a08;1a0;1a2;1a3;1a4;1f60;1a8z
+3,Typhoid and paratyphoid,Enteric infections,1a07
+3,Cholera,Enteric infections,1a00
+3,Invasive non-typhoidal Salmonella,Enteric infections,1a09
+3,Other intestinal infectious diseases,Enteric infections,1a0y;1a0z
+3,Malaria,Neglected tropical diseases and malaria,1f40;1f41;1f42;1f43;1f44;1f45
+3,Chagas disease,Neglected tropical diseases and malaria,1f53
+3,Leishmaniasis,Neglected tropical diseases and malaria,1f54;1f55;1f56
+3,African trypanosomiasis,Neglected tropical diseases and malaria,1f51
+3,Schistosomiasis,Neglected tropical diseases and malaria,1f86
+3,Lymphatic filariasis,Neglected tropical diseases and malaria,1f66
+3,Onchocerciasis,Neglected tropical diseases and malaria,1f64
+3,Cysticercosis,Neglected tropical diseases and malaria,1f7
+3,Echinococcosis,Neglected tropical diseases and malaria,1f72
+3,Soil-transmitted helminthiases,Neglected tropical diseases and malaria,1f6;1f8
+3,Dengue,Neglected tropical diseases and malaria,1d2
+3,Rabies,Neglected tropical diseases and malaria,1c82
+3,Yellow fever,Neglected tropical diseases and malaria,1d47
+3,Leprosy,Neglected tropical diseases and malaria,1b20
+3,Trachoma,Neglected tropical diseases and malaria,1d9
+3,Other neglected tropical diseases,Neglected tropical diseases and malaria,1f9;1g0;1g1;1g2;1e1
+3,Meningitis,Other infectious diseases,1b0;1c1;1d0
+3,Encephalitis,Other infectious diseases,1c8;1d00;1d01
+3,Diphtheria,Other infectious diseases,1c17
+3,Whooping cough,Other infectious diseases,1c12
+3,Tetanus,Other infectious diseases,1c13
+3,Measles,Other infectious diseases,1f03
+3,Varicella and herpes zoster,Other infectious diseases,1e90;1e91
+3,Acute hepatitis,Other infectious diseases,1e50;1e52;1e53;1e5
+3,Chronic viral hepatitis,Other infectious diseases,1e51
+3,Other infectious diseases NEC,Other infectious diseases,1a;1b;1c;1d;1e;1f;1g;1h
+3,Sepsis and other infectious complications,Other infectious diseases,1g40;1g41;1g60;1g8
+3,Maternal disorders,Maternal and neonatal disorders,j
+3,Neonatal disorders,Maternal and neonatal disorders,k
+3,Protein-energy malnutrition,Nutritional deficiencies,5b5;5b6;5b7
+3,Iodine deficiency,Nutritional deficiencies,5b5a
+3,Vitamin A deficiency,Nutritional deficiencies,5b55
+3,Other nutritional deficiencies,Nutritional deficiencies,5b;5c1;5c2;5c3
+3,Lip and oral cavity cancer,Neoplasms,2b60;2b61;2b62;2b63;2b64
+3,Nasopharynx cancer,Neoplasms,2b6b
+3,Other pharynx cancer,Neoplasms,2b65;2b66;2b67;2b68;2b69;2b6a;2b6c;2b6d;2b6e
+3,Oesophageal cancer,Neoplasms,2b70
+3,Stomach cancer,Neoplasms,2b72
+3,Colon and rectum cancer,Neoplasms,2b90;2b91;2b92
+3,Liver cancer,Neoplasms,2c12
+3,Gallbladder and biliary tract cancer,Neoplasms,2c13;2c14;2c15
+3,Pancreatic cancer,Neoplasms,2c10
+3,Larynx cancer,Neoplasms,2c20
+3,Tracheal bronchus and lung cancer,Neoplasms,2c25
+3,Malignant skin melanoma,Neoplasms,2c30
+3,Non-melanoma skin cancer,Neoplasms,2c31;2c32;2c33;2c34;2c35
+3,Breast cancer,Neoplasms,2c6
+3,Cervical cancer,Neoplasms,2c77
+3,Uterine cancer,Neoplasms,2c76
+3,Ovarian cancer,Neoplasms,2c73
+3,Prostate cancer,Neoplasms,2c82
+3,Testicular cancer,Neoplasms,2c80
+3,Kidney cancer,Neoplasms,2c90
+3,Bladder cancer,Neoplasms,2c94
+3,Brain and central nervous system cancer,Neoplasms,2a0
+3,Thyroid cancer,Neoplasms,2d10
+3,Mesothelioma,Neoplasms,2c26
+3,Hodgkin lymphoma,Neoplasms,2b30
+3,Non-Hodgkin lymphoma,Neoplasms,2a7;2a8;2b0;2b1;2b2;2b33
+3,Multiple myeloma,Neoplasms,2a83;2a84
+3,Leukaemia,Neoplasms,2a60;2a61;2a70;2a71;2a4
+3,Other malignant neoplasms,Neoplasms,2b5;2b6;2b7;2b8;2b9;2c;2d;2a2;2a3
+3,Other neoplasms,Neoplasms,2e;2f
+3,Ischaemic heart disease,Cardiovascular diseases,ba4;ba5;ba6;ba8
+3,Stroke,Cardiovascular diseases,8b0;8b1;8b2
+3,Hypertensive heart disease,Cardiovascular diseases,ba0
+3,Rheumatic heart disease,Cardiovascular diseases,1b40;bb6;bb7;bc2
+3,Non-rheumatic valvular heart disease,Cardiovascular diseases,bb8;bb9;bc0
+3,Cardiomyopathy and myocarditis,Cardiovascular diseases,bc4;bb2
+3,Atrial fibrillation and flutter,Cardiovascular diseases,bc81
+3,Aortic aneurysm,Cardiovascular diseases,bd5
+3,Peripheral artery disease,Cardiovascular diseases,bd4
+3,Endocarditis,Cardiovascular diseases,bb4
+3,Heart failure and other cardiovascular diseases,Cardiovascular diseases,b
+3,Chronic obstructive pulmonary disease,Chronic respiratory diseases,ca22;ca2
+3,Asthma,Chronic respiratory diseases,ca23
+3,Pneumoconiosis,Chronic respiratory diseases,ca60;ca61;ca62;ca63
+3,Interstitial lung disease and pulmonary sarcoidosis,Chronic respiratory diseases,cb0
+3,Other chronic respiratory diseases,Chronic respiratory diseases,c
+3,Cirrhosis and other chronic liver diseases,Digestive diseases,db9;dbz
+3,Upper digestive system diseases,Digestive diseases,da2;da4;da5;da6;da7
+3,Appendicitis,Digestive diseases,db10;db11
+3,Paralytic ileus and intestinal obstruction,Digestive diseases,db3;da9
+3,Hernia,Digestive diseases,dd5
+3,Inflammatory bowel disease,Digestive diseases,dd7
+3,Vascular intestinal disorders,Digestive diseases,dd3
+3,Gallbladder and biliary diseases,Digestive diseases,dc1
+3,Pancreatitis,Digestive diseases,dc3
+3,Other digestive diseases,Digestive diseases,d
+3,Alzheimer's disease and other dementias,Neurological disorders,6d8;6d7;8a2
+3,Parkinson's disease,Neurological disorders,8a00
+3,Epilepsy,Neurological disorders,8a6
+3,Multiple sclerosis,Neurological disorders,8a40
+3,Motor neuron disease,Neurological disorders,8b6
+3,Headache disorders,Neurological disorders,8a8
+3,Other neurological disorders,Neurological disorders,8
+3,Schizophrenia,Mental disorders,6a2
+3,Depressive disorders,Mental disorders,6a7;6a8
+3,Bipolar disorder,Mental disorders,6a6
+3,Anxiety disorders,Mental disorders,6b0
+3,Eating disorders,Mental disorders,6b8
+3,Autism spectrum disorders,Mental disorders,6a02
+3,ADHD,Mental disorders,6a05
+3,Conduct disorder,Mental disorders,6c9
+3,Idiopathic developmental intellectual disability,Mental disorders,6a00
+3,Other mental disorders,Mental disorders,6a;6b;6d;6e;7
+3,Alcohol use disorders,Substance use disorders,6c40
+3,Drug use disorders,Substance use disorders,6c41;6c42;6c43;6c44;6c45;6c46;6c47;6c48;6c49;6c4a;6c4b;6c4c;6c4d;6c4e;6c4f;6c4g;6c4h;6c5
+3,Diabetes mellitus,Diabetes and kidney diseases,
+3,Chronic kidney disease,Diabetes and kidney diseases,gb61;gb6;gb4
+3,Acute glomerulonephritis,Diabetes and kidney diseases,gb40
+3,Urinary diseases and male infertility,Diabetes and kidney diseases,gb7;gb8;gb9;gc0;gc1;gc2;ga8;ga9
+3,Dermatitis,Skin and subcutaneous diseases,ea8
+3,Psoriasis,Skin and subcutaneous diseases,ea90
+3,Bacterial skin diseases,Skin and subcutaneous diseases,1b7;ea0
+3,Scabies,Skin and subcutaneous diseases,1g00
+3,Fungal skin diseases,Skin and subcutaneous diseases,1f2
+3,Viral skin diseases,Skin and subcutaneous diseases,1e7
+3,Acne vulgaris,Skin and subcutaneous diseases,ed80
+3,Alopecia areata,Skin and subcutaneous diseases,ed70
+3,Pruritus,Skin and subcutaneous diseases,ec9
+3,Urticaria,Skin and subcutaneous diseases,ek0
+3,Decubitus ulcer,Skin and subcutaneous diseases,ek9
+3,Other skin and subcutaneous diseases,Skin and subcutaneous diseases,e
+3,Blindness and vision impairment,Sense organ diseases,9d9;9d4;9d5
+3,Cataract,Sense organ diseases,9b1
+3,Glaucoma,Sense organ diseases,9c6
+3,Age-related macular degeneration,Sense organ diseases,9b7
+3,Refraction disorders,Sense organ diseases,9d0
+3,Other vision loss,Sense organ diseases,9
+3,Age-related and other hearing loss,Sense organ diseases,ab5;ab3;aa
+3,Other sense organ diseases,Sense organ diseases,a
+3,Rheumatoid arthritis,Musculoskeletal disorders,fa2
+3,Osteoarthritis,Musculoskeletal disorders,fa0;fa1
+3,Low back pain,Musculoskeletal disorders,fb5
+3,Neck pain,Musculoskeletal disorders,fb4
+3,Gout,Musculoskeletal disorders,fa25
+3,Other musculoskeletal disorders,Musculoskeletal disorders,f
+3,Congenital heart anomalies,Other non-communicable diseases,la8;la9
+3,Neural tube defects,Other non-communicable diseases,la00;la01;la02;lb0
+3,Orofacial clefts,Other non-communicable diseases,lb1
+3,Down syndrome,Other non-communicable diseases,ld40
+3,Other chromosomal abnormalities,Other non-communicable diseases,ld4;ld5;ld6;ld7
+3,Other congenital birth defects,Other non-communicable diseases,l
+3,Sickle cell disorders,Other non-communicable diseases,3a51;3a50;3a5
+3,Thalassaemias,Other non-communicable diseases,3a60
+3,Haemoglobinopathies and haemolytic anaemias,Other non-communicable diseases,3a6;3a7
+3,Iron-deficiency anaemia,Other non-communicable diseases,3a00
+3,Other anaemias,Other non-communicable diseases,3a
+3,Endocrine metabolic blood and immune disorders,Other non-communicable diseases,3;4;5
+3,Oral disorders,Other non-communicable diseases,da0
+3,Gynaecological diseases,Other non-communicable diseases,ga
+3,Sudden infant death syndrome,Other non-communicable diseases,mb4
+3,Symptoms signs and ill-defined conditions,Other non-communicable diseases,m;q;r;v;x
+3,Road injuries,Transport injuries,pa
+3,Other transport injuries,Transport injuries,
+3,Falls,Unintentional injuries,pb
+3,Drowning,Unintentional injuries,
+3,Fire heat and hot substances,Unintentional injuries,nd9;ne0;ne1;ne2
+3,Poisonings,Unintentional injuries,ne6
+3,Exposure to mechanical forces,Unintentional injuries,pc
+3,Adverse effects of medical treatment,Unintentional injuries,ne8;pk8;pk9;pl
+3,Animal contact,Unintentional injuries,
+3,Foreign body,Unintentional injuries,nd7
+3,Other unintentional injuries,Unintentional injuries,n;p
+3,Self-harm,Self-harm and interpersonal violence,pd3;pd4
+3,Interpersonal violence,Self-harm and interpersonal violence,pd5;pe;pf
+3,Conflict and terrorism,Self-harm and interpersonal violence,pj6;pk0;pk1;pk2;pk3;pk4;pk5;pk6
+3,Legal intervention,Self-harm and interpersonal violence,pj4
+3,Exposure to forces of nature,Self-harm and interpersonal violence,pj0
+4,Diabetes mellitus type 1,Diabetes mellitus,5a10
+4,Diabetes mellitus type 2,Diabetes mellitus,5a11
+4,Diabetes mellitus other and unspecified,Diabetes mellitus,5a1;5a0
