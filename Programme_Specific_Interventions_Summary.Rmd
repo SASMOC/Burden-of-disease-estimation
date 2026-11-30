@@ -1,0 +1,57 @@
+---
+title: "Programme-Specific Interventions (No Package Tag) — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+Twenty-four interventions in the source HTA sheet carry no "Package name" tag at all, spanning TB programme diagnostics (8 interventions), HIV programme diagnostics (4), NCD/diabetes and outpatient chronic-disease management (3), nutrition (1), oral and maxillofacial care (1), and seven cross-cutting SHA/NRFH policy-review items (surgical costing standards, provider payment mechanisms, and related benefit-design reviews). None of the twenty-four carries a formally modelled population estimate. Seven have a narrative population figure cited in their target-population description only, and the remaining seventeen have neither a data source nor any population figure recorded.
+
+## Interventions
+
+| Intervention | Programme | Narrative population figure (if any) |
+|---|---|---|
+| HIV Viral Load Testing | HIV | ~900,000 PLHIV on ART (narrative only) |
+| Serum Cryptococcal Antigen (CrAg) Screening | HIV | ~40,000 (16% of PLHIV with Advanced HIV Disease) |
+| TB-LAM Lateral Flow Assay for TB Screening in PLHIV with AHD | HIV | ~45,000 |
+| CD4 Count Testing for Advanced HIV Disease Staging | HIV | ~61,000 |
+| Type 1 Diabetes – Outpatient SHIF Package | NCD | ~66,059 (incl. 20,818 diagnosed) |
+| GeneXpert Molecular Rapid Test (TB / Rifampicin Resistance) | TB | ~425,000/yr presumptive TB patients |
+| TB Culture and Drug Susceptibility Testing (1st/2nd line) | TB | ~19,607/yr (MDR-TB/XDR-TB) |
+| Chest X-Ray (CXR) for TB Screening and Diagnosis | TB | Not recorded |
+| AFB Sputum Smear Microscopy | TB | Not recorded |
+| Spirometry for Diagnosis of Asthma and COPD | TB/Respiratory | Not recorded |
+| Leprosy Diagnosis – Slit Skin Smear | TB/Leprosy | Not recorded |
+| Leprosy Diagnosis – Skin Biopsy | TB/Leprosy | Not recorded |
+| Leprosy Treatment – Multi-Drug Therapy | TB/Leprosy | Not recorded |
+| Outpatient Essential Diagnostics – Chronic NCD | NCD | Not recorded |
+| Outpatient (Levels 4–6) Operationalisation | NCD (policy) | Not recorded |
+| Medical Inpatient – Outpatient Specialist Clinics | General | Not recorded |
+| Nutrition Screening, Assessment & Medical Nutrition Therapy | Nutrition | Not recorded |
+| Oral & Maxillofacial Care (Level 6 Package) | Surgical | Not recorded |
+| Surgical Packages – Missing Procedures | Surgical (policy) | Not recorded (1,546 ungazetted procedures affected) |
+| Surgical Packages – Outdated Costing Standards | Surgical (policy) | Not recorded |
+| Surgical Procedure Tariff Standardisation Across Specialties | Surgical (policy) | Not recorded |
+| High-Cost Surgical Procedures (Cost Containment Policy) | Surgical (policy) | Not recorded |
+| Review of Optical Tariff and Access Rules (Age Limit) | Optical (policy) | Not applicable — costing/policy review |
+| Provider Payment Mechanisms (PPM) Review | Health financing | Not applicable — system-wide financing review, not disease-specific |
+
+## Limitations
+
+- Seventeen of the twenty-four interventions have no population figure of any kind, narrative or modelled, currently recorded.
+- The seven narrative-only figures (HIV and TB diagnostics, Type 1 diabetes) are cited in each intervention's target-population description text but have not been extracted from routine data, cross-checked, or attached with any confidence interval — they should be treated as planning-level approximations, not estimates produced by this pipeline's methods.
+- Several TB programme items (GeneXpert, TB Culture/DST, CXR, AFB smear, spirometry) address overlapping points in the same TB diagnostic pathway; where narrative figures exist for more than one, they have not been checked against each other for consistency (e.g., whether the same presumptive-TB population underlies both the GeneXpert and CXR figures).
+- The four cross-cutting SHA/NRFH policy-review items (Surgical Packages – Missing Procedures, Outdated Costing Standards, Tariff Standardisation, High-Cost Procedures Cost Containment) are, by nature, benefit-design and costing reviews rather than disease-burden estimation tasks; the absence of a population figure may reflect a genuine scope mismatch rather than a data gap, and is noted here rather than treated uniformly with the clinical interventions above.
+
+## Delimitations
+
+- This summary is delimited to reporting the twenty-four interventions exactly as they appear in the source HTA sheet, without a package tag; it does not attempt to assign them to one of the seven named packages retroactively, since the sheet itself does not indicate where such an assignment should fall.
+- Narrative population figures are reported here as recorded in the source sheet's target-population description field; no attempt has been made in this summary to verify, recompute, or attach a data source to them.
+- The two interventions that are not disease-specific (Provider Payment Mechanisms Review, and the Optical tariff/access-rules review) are delimited out of the population-estimation exercise entirely, consistent with their nature as system-level financing and policy reviews rather than clinical benefit-package items.

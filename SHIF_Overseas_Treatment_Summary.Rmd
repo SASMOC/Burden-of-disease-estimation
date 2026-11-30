@@ -1,0 +1,32 @@
+---
+title: "SHIF — Overseas Treatment — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The SHIF Overseas Treatment package currently covers a single intervention: the review of SHA's exclusion of ABO-incompatible and repeat kidney transplants from the overseas-treatment benefit. Because this sub-population is too rare to appear reliably in routine domestic tracker or aggregate data, the population estimate is drawn instead from SHA-approved overseas-referral claims spanning 2018–2024.
+
+## Interventions and Estimated Target Population
+
+| Intervention | Data source | Estimated population |
+|---|---|---|
+| Review of SHA Exclusion of Kidney Transplants from Overseas Benefit | Overseas utilization claims (2018–2024) | 4 |
+
+## Limitations
+
+- The estimate is based on a seven-year claims window against a very small base count (4 of 87 total overseas kidney-transplant claims, 8%), so the resulting figure carries wide relative uncertainty; no confidence interval is currently attached.
+- Overseas claims approval is itself a policy-mediated process — patients who would have required this care but were not approved, or did not seek overseas treatment, are not captured in this count, so the figure understates true need rather than reflecting it directly.
+- The claims window (2018–2024) predates the SHA transition from NHIF and may not reflect current referral patterns or approval criteria.
+
+## Delimitations
+
+- This summary is delimited to kidney transplantation specifically (ABO-incompatible and repeat transplants); other overseas-treatment categories that may exist under the same SHA benefit line (e.g., cardiac, oncologic) are out of scope and not estimated here.
+- The estimate is delimited to claims that were actually submitted and processed; it does not attempt to model unmet need among patients who never entered the overseas-referral pathway.

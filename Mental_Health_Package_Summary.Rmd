@@ -1,0 +1,41 @@
+---
+title: "Mental Health Package — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The Mental Health package covers seven interventions — listed under two source labels ("Mental Health" and "Mental Health Package") that this summary treats as one package — spanning neurodevelopmental disorder support, substance use disorder treatment, electroconvulsive therapy, long-acting injectable antipsychotics, and outpatient counselling/psychotherapy. Six of the seven interventions carry a population estimate, drawn from the DHIS2 M&M Tracker and KHIS Aggregate, 2022–2025.
+
+## Interventions and Estimated Target Population
+
+| Intervention | Estimated population |
+|---|---|
+| Children with Neurodevelopmental Disorders – Functional Abilities | 520,028 |
+| Naltrexone Implants | 6,328 |
+| Rehabilitation Package for Drug and Substance Abuse (DSA) | 539,312 |
+| Outpatient Mental Health Benefit (Counselling, Psychotherapy, Psychiatric Follow-Up) | Not estimated |
+| Electroconvulsive Therapy (ECT) | 125,968 |
+| Outpatient LAI – 1st Generation Monthly Antipsychotic | 153,773 |
+| Outpatient LAI – 2nd Generation Monthly Antipsychotic | 12,432 |
+
+## Limitations
+
+- The Outpatient Mental Health Benefit intervention has a data source recorded (KHIS Tracker + Aggregate) but no target-population figure — a gap in the underlying sheet rather than an estimation choice.
+- The Children with Neurodevelopmental Disorders estimate (520,028) bundles four distinct ICD-11 diagnostic categories — autism spectrum disorder, developmental motor coordination disorder, intellectual developmental disorder, and developmental speech or language disorder — into a single occupational-therapy target population; the true split of need across these four categories is not visible in the headline figure.
+- Naltrexone Implants and the DSA Rehabilitation Package both target the same underlying substance use disorder diagnostic category. The two estimates (6,328 and 539,312) have not been checked against each other for overlap, and the large gap between them likely reflects different points on the same care pathway (implant therapy versus broader rehabilitation) rather than two independent populations that can be summed.
+- The Electroconvulsive Therapy estimate (125,968) bundles four distinct severe-illness presentations (treatment-resistant depression, severe catatonia, treatment-resistant schizophrenia, severe mania) as one ECT-eligible population. In practice, only the clinical subset of each diagnosis that has failed standard pharmacological or psychosocial management, or requires urgent response, would meet ECT-specific eligibility — a narrower population than the diagnostic codes alone can identify.
+- No further methodology notes are recorded in the source sheet for Naltrexone Implants or either Long-Acting Injectable antipsychotic estimate beyond the data source and the resulting figure.
+
+## Delimitations
+
+- This package is delimited to the seven interventions named above, tracked via a discrete ICD-11 code or diagnostic bundle in the DHIS2 M&M Tracker and KHIS Aggregate; broader community-based mental health service volume not captured through facility-based reporting is out of scope.
+- Estimation is delimited to diagnosis-code presence in routine data; it does not independently verify treatment-eligibility criteria (e.g., documented treatment failure for ECT, structured-rehabilitation referral status for DSA) beyond what the diagnosis code itself implies.
+- The time horizon is delimited to 2022–2025 tracker and aggregate data, consistent with the rest of this catalogue.

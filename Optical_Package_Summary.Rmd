@@ -1,0 +1,34 @@
+---
+title: "Optical Package — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The Optical package covers a single intervention, Optical Care, estimated from the DHIS2 M&M Tracker and KHIS Aggregate using the MoH 735 Ophthalmic Services summary tool. The target population is built up from six sub-splits by refractive-disorder type and two age bands.
+
+## Interventions and Estimated Target Population
+
+| Intervention | Data source | Estimated population |
+|---|---|---|
+| Optical Care | KHIS Tracker + Aggregate (MoH 735 Ophthalmic Services tool) | 1,122,130 |
+
+The 1,122,130 figure is built from the following observed refraction-disorder shares: presbyopia 38.6%, myopia 31.8%, hypermetropia 11.4%, astigmatism 6.8%, other disorders of refraction 11.4%; split further by age (18 years and below: 25%; above 18: 75%).
+
+## Limitations
+
+- The refraction-disorder shares are computed from tracker-reported cases and applied to the national population as observed proportions; they have not been cross-checked against a population-based visual-impairment survey.
+- Tariff and provider-level determination for this intervention is explicitly deferred to a separate BPTAP (benefit package tariff and access-rules) review — the population estimate exists, but the coverage design for Level 6 facilities specifically has not yet been operationalised, so the estimate should not be read as confirmation that this population currently has access under the benefit.
+- Non-refractive ophthalmic conditions (cataract, glaucoma, diabetic retinopathy, and other eye disease) are not part of this estimate; a person with a non-refractive eye condition alongside a refractive disorder is only counted for the refractive component.
+
+## Delimitations
+
+- This package is delimited to disorders of refraction (presbyopia, myopia, hypermetropia, astigmatism, and other specified refraction errors) captured via the MoH 735 Ophthalmic Services tool; broader ophthalmic disease is out of scope and would sit under a different benefit line if estimated separately.
+- The age split (≤18 / >18) is the only demographic disaggregation applied; sex, county, and facility-level breakdowns are not part of this summary's scope.

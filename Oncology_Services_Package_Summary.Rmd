@@ -1,0 +1,46 @@
+---
+title: "Oncology Services Package — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The Oncology Services (SHIF / ECCIF) package lists fourteen intended interventions spanning radiotherapy modalities (3D conformal, IMRT/VMAT, SBRT/SBRS/IGRT, brachytherapy), radioactive iodine treatment, chemotherapy administration, nuclear medicine imaging, sickle cell disease red cell exchange, and oncology diagnostics (immunohistochemistry, biopsy, flow cytometry, tumour markers). At present, none of the fourteen interventions has a recorded data source or population-in-need estimate in the source HTA sheet. This is the single largest documentation gap in the intervention catalogue.
+
+## Interventions
+
+| Intervention | Data source | Estimated population |
+|---|---|---|
+| Radiotherapy – 3D Conformal (3DCRT) | Not recorded | Not estimated |
+| Radiotherapy – IMRT/VMAT | Not recorded | Not estimated |
+| Radiotherapy – SBRT/SBRS/IGRT | Not recorded | Not estimated |
+| Brachytherapy – Intracavitary, Interstitial & Unsealed | Not recorded | Not estimated |
+| Radioactive Iodine Treatment | Not recorded | Not estimated |
+| Chemotherapy Administration Costs | Not recorded | Not estimated |
+| Nuclear Medicine and Imaging Costs | Not recorded | Not estimated |
+| Sickle Cell Disease – Red Cell Exchange | Not recorded | Not estimated |
+| Oncology – CyberKnife / SBRT Planning | Not recorded | Not estimated |
+| Oncology – Brachytherapy Sessions | Not recorded | Not estimated |
+| Oncology – Chemo Port Insertion | Not recorded | Not estimated |
+| Oncology Diagnostics – Immunohistochemistry (IHC) | Not recorded | Not estimated |
+| Oncology Diagnostics – Non-Guided Biopsy | Not recorded | Not estimated |
+| Oncology Diagnostics – Flow Cytometry, Tumour Markers, FNA | Not recorded | Not estimated |
+
+## Limitations
+
+- No population-in-need or target-population figure currently exists for any of the fourteen interventions in this package; every figure that might otherwise appear in a limitations discussion (denominator source, tracker coverage, proxy assumptions) is instead a gap.
+- The clinical target-population descriptions recorded elsewhere in the source sheet (e.g., "cancer patients requiring curative-intent IMRT for head & neck, breast, lung, cervical, prostate, CNS, sarcoma, lymphoma") are narrative eligibility criteria only; none have been operationalised into an ICD-11 code, tracker query, or claims-based extraction.
+- Cancer registry data (e.g., the Kenya National Cancer Registry, or KHIS cancer aggregate reports referenced elsewhere in this project's data holdings) has not yet been applied to this package, despite being a plausible source for at least the diagnostic and staging-adjacent interventions.
+- Sickle Cell Disease Red Cell Exchange overlaps conceptually with sickle cell disease estimates already produced elsewhere in this catalogue (High-Risk Antenatal Mothers, general population burden-of-disease scripts); none of those existing figures has been adapted to estimate this specific transfusion-therapy sub-population.
+
+## Delimitations
+
+- This summary is delimited to reporting the current state of the fourteen named Oncology Services interventions as they exist in the source HTA sheet; it does not attempt to construct new estimates using data sources available elsewhere in this project, since doing so would require a scope decision beyond a summary document.
+- Where this project's other packages estimate sickle cell disease burden (Maternal Healthcare, general burden-of-disease scripts), those figures are delimited to their own package's target population (e.g., high-risk antenatal mothers) and are not applicable without adjustment to the red-cell-exchange population addressed here.

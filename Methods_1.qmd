@@ -1,0 +1,210 @@
+---
+title: "Methods for BoD estimation"
+format: docx
+editor: visual
+format:
+  docx:
+    keep-md: true
+---
+
+# Data extraction and analysis
+
+## Methods for capture-recapture
+
+Below are five methods to estimate true case counts from incomplete facility reporting. Each method includes a formula, plain‑language explanation, and a candid note on its limits.
+
+### Method 1 — Facility Reporting Weight
+
+**Formula**
+
+$$ \text{Estimated cases} = C_{\text{obs}} \times \frac{N_{\text{total}}}{N_{\text{report}}} $$
+
+Where:\
+- $C_{\text{obs}}$ = cases observed in reporting facilities\
+- $N_{\text{total}}$ = 16,000+ facilities in KMHFR\
+- $N_{\text{report}}$ = 914 facilities that actually reported
+
+**In plain words**\
+If only 5.7% of facilities reported, we multiply what we saw by about 17.5, assuming the 5.7% perfectly mirror the other 94.3%.
+
+**The honest catch**\
+They do not. Non‑reporting facilities in Kenya tend to be smaller, rural, understaffed, and serve different populations (Gething et al., 2004). This method amplifies bias instead of fixing it.
+
+**What it is good for**\
+Quick, transparent, no special software. A slightly better version uses facility levels (e.g., only Level 4‑6), but that swaps one error for another.
+
+**What it hides**\
+No uncertainty. No correction for facility size or disease burden. The denominator itself is dirty (closed or duplicate facilities).
+
+------------------------------------------------------------------------
+
+### Method 2 — Bed Capacity Weighting
+
+**Formula**
+
+$$ \text{Estimated cases} = C_{\text{obs}} \times \frac{B_{\text{total}}}{B_{\text{report}}} $$
+
+Where:\
+- $B_{\text{total}}$ = total licensed beds in all facilities\
+- $B_{\text{report}}$ = licensed beds in reporting facilities
+
+**In plain words**\
+We assume that the number of beds in a facility tells us how many inpatients it should see. If reporting facilities have, say, 1,000 beds out of a total 10,000, we multiply observed cases by 10.
+
+**The honest catch**\
+Licensed beds ≠ functional beds (often 30‑50% lower in reality). Worse, many cases in Kenya’s Level 2‑3 facilities are outpatients or same‑day discharges – not inpatients at all. You end up inflating counts that were never meant to be treated as inpatients.
+
+**What it is good for**\
+Better than a simple facility count for comparing large vs small hospitals. Bed data is already in KMHFR.
+
+**What it hides**\
+Occupancy rates (beds lying empty). Seasonal variation. The assumption that beds ↔ case volume has never been validated for Kenya’s system.
+
+------------------------------------------------------------------------
+
+### Method 3 — Catchment Area Weighting
+
+**Formula**
+
+For each reporting facility:
+
+$$ \text{Weight} = \frac{\text{Population in its catchment (total)}}{\text{Population in catchment covered by reporting facilities}} $$
+
+Then:
+
+$$ \text{Estimated cases} = \sum_{\text{all facilities}} \left( C_{\text{obs}} \times \text{Weight} \right) $$
+
+**In plain words**\
+We draw a travel‑time zone around each facility (e.g., 30 min for a clinic, 360 min for a national hospital). We count how many people live in that zone using a 1‑km² population map. Then we scale up cases based on the population that non‑reporting facilities *should* serve.
+
+**The honest catch**\
+Those travel‑time thresholds (30, 60, 90, 120, 360 minutes) are guesses, not measured from real patient data. In Kenya, people often bypass the nearest facility because of cost, quality, or social ties (Ouma et al., 2018). Also, “motorised travel time” ignores walking and seasonal roads – a big problem in arid counties.
+
+**What it is good for**\
+Shifts focus from supply‑side (facilities) to demand‑side (people). Uses good population data (WorldPop). Can be improved with road‑network tools.
+
+**What it hides**\
+Assumed catchments, no bypassing behaviour, outdated population grids in rural areas.
+
+------------------------------------------------------------------------
+
+### Method 4 — Bayesian Hierarchical Model
+
+**Conceptual formula** (the model is not a single line)
+
+For facility $i$ in county $j$:
+
+$$ \begin{aligned}
+C_{\text{obs},i} &\sim \text{NegativeBinomial}(\mu_i, \phi) \\
+\log(\mu_i) &= \alpha_j + \beta \times \text{facility level}_i + \epsilon_i \\
+\alpha_j &\sim \text{Normal}(\mu_\alpha, \sigma_\alpha)
+\end{aligned} $$
+
+Non‑reporting facilities draw predictions from the posterior distribution of similar facilities.
+
+**In plain words**\
+Instead of multiplying by a single number, we build a multi‑level statistical model. A small clinic borrows information from similar clinics that did report. Non‑reporting facilities get a range of plausible values (not one fixed number). The output is a full uncertainty interval.
+
+**The honest catch**\
+This is the only method that gives you a proper margin of error. But it does **not** magically fix MNAR (missing not at random). If facilities stop reporting because they are overwhelmed by an outbreak, the model still underestimates – because it assumes missingness is unrelated to true burden. Also, Bayesian models require careful choices (priors, likelihoods) that are not obvious.
+
+**What it is good for**\
+Rigorous, uncertainty quantified, can include facility‑level covariates (staffing, infrastructure). Used by GBD and IHME.
+
+**What it hides**\
+Sensitive to model choices. Computationally heavy. Needs expert review. Still vulnerable to MNAR unless you add a separate “missingness model”.
+
+------------------------------------------------------------------------
+
+### Method 5 — MOH 718 Reporting Rate Weighting
+
+**Formula**
+
+$$ \text{Weight for a facility} = \frac{\text{Expected reports}}{\text{Actual reports}} $$
+
+Example: 12 expected monthly reports / 6 submitted = weight = 2.
+
+Then:
+
+$$ \text{Estimated cases} = \sum_{\text{all facilities}} \left( C_{\text{obs}} \times \text{Weight} \right) $$
+
+**In plain words**\
+We look at each facility’s own reporting track record. If it reports only half the time, we double its observed cases. This uses real behaviour, not structural proxies like bed count.
+
+**The honest catch**\
+This works **only if** the months a facility fails to report are no different from the months it does report (missing at random). In Kenya, gaps happen during strikes, supply crises, and outbreaks – exactly when case numbers are unusual. So you are multiplying a biased number by a well‑measured but misapplied weight. Also, a submitted report can be full of errors – “submitted” does not mean “correct”.
+
+**What it is good for**\
+Facility‑specific, aligns with routine DHIS2 workflows, methodologically respected (IPW framework).
+
+**What it hides**\
+MNAR violation is almost certain. Low‑reporting facilities (\<25%) get extreme weights (\>4) that become unstable. No adjustment for differences in case severity or population served.
+
+------------------------------------------------------------------------
+
+## Summary table of formulas (quick reference)
+
+| Method | Formula (LaTeX) |
+|----|----|
+| M1 – Facility Reporting Weight | $\text{Est} = C_{\text{obs}} \times \frac{N_{\text{total}}}{N_{\text{report}}}$ |
+| M2 – Bed Capacity Weighting | $\text{Est} = C_{\text{obs}} \times \frac{B_{\text{total}}}{B_{\text{report}}}$ |
+| M3 – Catchment Area Weighting | $\text{Est} = \sum \left[ C_{\text{obs}} \times \frac{\text{Pop}_{\text{catchment,total}}}{\text{Pop}_{\text{catchment,reporting}}} \right]$ |
+| M4 – Bayesian Hierarchical | $C_{\text{obs},i} \sim \text{NegBin}(\mu_i,\phi);\; \log(\mu_i)=\alpha_j+\beta\cdot\text{level}_i+\epsilon_i$; non‑reporters predicted from posterior |
+| M5 – MOH 718 Rate Weighting | $\text{Est} = C_{\text{obs}} \times \frac{\text{Expected reports}}{\text{Actual reports}}$ |
+
+------------------------------------------------------------------------
+
+## Honest bottom line
+
+None of these five methods is “correct”. They are five different lenses. The core problem – **missing data that is not random** – cannot be solved by fancier math alone. You need to know *why* facilities didn’t report.
+
+The smartest move is to **run all five**, see where they agree and disagree. Convergence is real evidence. Divergence tells you about your data’s weak spots – not a failure but a finding.
+
+Your current estimates already show wild divergence (see table below). That signals a need to investigate non‑reporting reasons, not to choose the prettiest number.
+
+### Computed estimates by year
+
+| Year | mn   | mtd1 | mtd2  | md3   | md4   | moh_718 |
+|------|------|------|-------|-------|-------|---------|
+| 2018 | 1    | 2    | 1     | 2     | 2     | 24      |
+| 2021 | 74   | 108  | 146   | 219   | 288   | 729     |
+| 2022 | 955  | Inf  | 3631  | 3432  | 5304  | 20569   |
+| 2023 | 2235 | Inf  | 13176 | 10464 | 14093 | 58449   |
+| 2024 | 1659 | 4283 | 11422 | 7516  | 9810  | 30139   |
+| 2025 | 2251 | 5211 | 11562 | 10525 | 13704 | 52998   |
+| 2026 | 455  | 935  | 1349  | 1380  | 1945  | 16553   |
+
+*Inf = division by zero in that method.*
+
+------------------------------------------------------------------------
+
+## Next step – Estimating YLD
+
+You asked: how to estimate YLD given duration and disability weight (DW) per condition.
+
+**Simple formula**
+
+$$ \text{YLD} = \text{Number of incident cases} \times \text{Duration (years)} \times \text{DW} $$
+
+For chronic conditions like CKD, use prevalence instead:
+
+$$ \text{YLD} = \text{Prevalence} \times \text{Duration} \times \text{DW} $$
+
+**Humanised explanation**\
+YLD = years lived with a disease, weighted by how bad it is (0 = perfect health, 1 = death). If 1,000 people live with CKD for 5 years and DW = 0.2, then YLD = 1,000 × 5 × 0.2 = 1,000 years of healthy life lost.
+
+**What you will do next**\
+Download IHME CKD data (2017–2023) for Kenya – national and county level, by age and sex – showing number of cases and rate per 100,000. Use that to calibrate or compare your facility‑based estimates.
+
+------------------------------------------------------------------------
+
+## Key references
+
+-   Gelman, A. et al. (2014). *Bayesian Data Analysis*, 3rd ed. CRC Press.
+-   Hernán, M.A. & Robins, J.M. (2020). *Causal Inference: What If*. Chapman & Hall.
+-   Little, R.J.A. & Rubin, D.B. (2002). *Statistical Analysis with Missing Data*, 2nd ed. Wiley.
+-   Gething, P.W. et al. (2004). *Tropical Medicine & International Health*, 9(8), 927–933.
+-   Ouma, P.O. et al. (2018). *BMC Medicine*, 16(1), 1–11.
+-   Maina, I. et al. (2019). *BMC Health Services Research*, 19, 897.
+-   Cole, S.R. & Hernán, M.A. (2008). *American Journal of Epidemiology*, 168(6), 656–664.
+-   Alegana, V.A. et al. (2012). *BMC Health Services Research*, 12, 437.

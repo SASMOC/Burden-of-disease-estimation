@@ -1,0 +1,40 @@
+---
+title: "Renal Package — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The Renal package covers six interventions spanning acute kidney injury (AKI), chronic kidney disease (CKD) management, maintenance renal replacement therapy (haemodialysis and peritoneal dialysis), and kidney transplantation. Population-in-need figures draw on the DHIS2 M&M Tracker (2022–2025) and SHA utilization data (July 2025–June 2026), with dialysis-modality and transplant shares taken from the observed proportions in SHA claims. Where local Kenyan transplant data are too sparse to support a standalone estimate, the transplant share of end-stage renal disease is drawn from a single published external study rather than from routine national data.
+
+## Interventions and Estimated Target Population
+
+| Intervention | Data source | Estimated population |
+|---|---|---|
+| Acute Kidney Injury (AKI) Benefit Package | KHIS Tracker + SHA Utilization | 413,349 |
+| Updating SHA Input in CKD Treatments & Management | KHIS Tracker + SHA Utilization | 25,625 |
+| Increase Dialysis Sessions to 3/wk + Renal HD/PD Tariffs | KHIS Tracker + SHA Utilization | 9,686 |
+| Immunosuppressants for Renal Transplant Patients | KHIS Tracker + external study | 271 |
+| Transplant Services | KHIS Tracker + external study | 271 |
+| Post-Kidney Transplant Scope | KHIS Tracker + external study | 271 |
+
+## Limitations
+
+- The AKI headline figure (413,349) is a sum of five overlapping sub-splits (all-ages, paediatric haemodialysis, adult haemodialysis, paediatric peritoneal dialysis, adult peritoneal dialysis); the age-specific rows are subsets of the all-ages row, not additional cases, so the summed figure double-counts against itself.
+- Dialysis-modality proportions (haemodialysis, peritoneal dialysis, transplant) are computed across all kidney disease in the SHA claims data and applied uniformly to AKI and CKD alike; AKI and CKD are not separated in the underlying modality split.
+- The modality and transplant-share proportions are drawn from a single-year SHA claims window (July 2025–June 2026) and may not represent multi-year modality trends.
+- The transplant share of end-stage renal disease (2.8%) is sourced from one external published study, not a Kenyan transplant registry, and has not been locally validated.
+- Three interventions — Immunosuppressants, Transplant Services, and Post-Kidney Transplant Scope — currently share one undifferentiated population estimate (271) despite addressing distinct points in the transplant care pathway (drug therapy, the transplant procedure itself, and post-transplant follow-up).
+
+## Delimitations
+
+- This summary is delimited to conditions with a discrete ICD-11 code trackable in the DHIS2 M&M Tracker or a corresponding line item in SHA utilization data; broader nephrology conditions without a renal-replacement-therapy indication (e.g., early-stage CKD not requiring dialysis or transplant) fall outside this package's estimation and are not represented here.
+- Geographic and facility-level disaggregation (by county, by KEPH level) is out of scope for the headline figures presented; all estimates are national totals.
+- The package is delimited to the six named interventions above; related renal conditions addressed elsewhere in the catalogue (e.g., renal disease as a high-risk antenatal comorbidity) are estimated separately under the Maternal Healthcare package and are not reconciled against this package's figures.

@@ -1,0 +1,50 @@
+---
+title: "Surgical Package — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The Surgical package covers fourteen interventions spanning neurosurgery (Chiari malformation, epilepsy surgery, Ommaya reservoir insertion, craniosynostosis repair), orthopaedic surgery (joint replacement and revision arthroplasty), and general/GI surgery (endoscopy, laparoscopic versus open surgery, wound closure devices). Thirteen of the fourteen interventions carry a population estimate; one (Top Closure / Wound Closure Device) does not. Estimation for the thirteen documented interventions follows the pipeline's standard multi-method triangulation: raw DHIS2 M&M Tracker cases are scaled in parallel by facility share, catchment population, bed capacity, Level 4–6 weighting, and MOH 718 reporting rate (Methods 1, 2, 3, 1b, and 5 respectively), producing a triangulation band rather than a single point estimate.
+
+## Interventions and Estimated Target Population
+
+| Intervention | Estimated population |
+|---|---|
+| Ommaya Reservoir Insertion | 183 (157–212) |
+| Cranialization of Frontal Sinus | 92 (74–113) |
+| Chiari II Malformation Laminectomy / Decompression | 15 (8–25) |
+| Chiari I Malformation Posterior Decompression | 54 (41–70) |
+| Craniotomy for Epilepsy Surgery (Lesional) | 1,021 (959–1,086) |
+| Craniotomy for Epilepsy Surgery (Non-Lesional) | 84,743 (84,173–85,316) |
+| Hemispherotomy for Epilepsy | Not yet established |
+| Depth Electrodes Implantation (SEEG) | 5 (2–12) |
+| Craniosynostosis Repair / Release Suturectomy | 168 (144–195) |
+| SHA Approvals for Arthroplasty Patients (Revision) | 30,649 (30,307–30,994) |
+| Revision of Joint Replacement Tariffs (Knee & Hip) | 1,090,866 (1,088,820–1,092,915) |
+| Laparoscopic vs. Open Surgery Tariff Differentiation | 807 (752–865) |
+| Endoscopy (Upper and Lower GI) | 55,228 (54,768–55,691) |
+| Top Closure (Wound Closure Device) | Not estimated |
+
+## Limitations
+
+- The Chiari I and Chiari II estimates required a correction during this review: the source HTA sheet and the underlying analysis scripts had internally inconsistent ICD-11 code-to-type labels (both referenced LA03 and LA07.4 but attached swapped "Type I"/"Type II" text in different places). The figures above use the ICD-11 standard mapping (LA03 = Type II, LA07.4 = Type I); the scripts' internal labels have not yet been corrected at the source.
+- Drug-resistant epilepsy status, for both the lesional and non-lesional craniotomy estimates, is inferred from the epilepsy-subtype ICD-11 code rather than a confirmed treatment-refractory clinical flag; the non-lesional estimate in particular (84,743) uses a broad genetic/presumed-genetic epilepsy code as a proxy for a narrower surgical-candidacy population.
+- The Hemispherotomy for Epilepsy estimate has not yet been established, even though morbidity and DALY figures exist for the same intervention — the population-in-need figure is an acknowledged gap in the source data, not an omission from this summary.
+- The Revision of Joint Replacement Tariffs estimate (1,090,866, the largest single figure in the Surgical package) carries cost-side uncertainty — implant claims total an estimated KES 13.8 billion with up to five-fold price variation and no reference price list — that is at least as large as the population-side uncertainty in the figure itself.
+- SHA Approvals for Arthroplasty Revision is estimated from tracker-observed revision cases, but revision coverage is currently policy-limited to patients under 12 years old; observed cases may themselves be suppressed by that same coverage restriction, understating true revision need.
+- The Laparoscopic vs. Open Surgery estimate (807) bundles eleven or more distinct clinical conditions (gallstones, hernias, fibroids, endometriosis, and others) into a single target-population figure.
+- Endoscopy is not currently an explicit, covered SHA benefit, so claims-based volume is structurally unavailable as an estimation input; the figure instead relies on tracker/aggregate diagnosis volume as a proxy for procedure need.
+
+## Delimitations
+
+- This package is delimited to the fourteen named procedures and tariff-review items already tracked with an ICD-11 proxy code. It excludes the broader "1,546 currently ungazetted procedures" and "101 newly proposed procedures" named elsewhere in the source HTA sheet under separate, unestimated policy-review items (Surgical Packages – Missing Procedures; Surgical Procedure Tariff Standardisation).
+- Estimation is delimited to the DHIS2 M&M Tracker and KHIS Aggregate as data sources; SHA claims volume is incorporated only where explicitly noted (arthroplasty revision, joint replacement) and is not used as a cross-check for the other eleven interventions.
+- The triangulation band (Methods 1, 1b, 2, 3, 5) is delimited to case-count uncertainty; it does not incorporate cost, tariff, or provider-capacity uncertainty, which for at least one intervention (joint replacement) is understood to be substantial.

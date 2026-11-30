@@ -1,0 +1,1490 @@
+# =============================================================================
+# INTERV-2026-03-23-0005 BURDEN OF DISEASE ANALYSIS - COMPLETE IMPLEMENTATION Maternal_Complications 
+# =============================================================================
+# DISEASE: Maternal Complication Management – Blood Transfusion, PPH, Pre-eclampsia/Eclampsia, Sepsis
+# ICD-11: ja43,ja24,ja25,jb40.0
+# DISABILITY WEIGHT: 0.324 (GBD 2019)
+# RR FOR MORTALITY: 3.0 (GBD 2019)
+# DATA SOURCE: DHIS2 M&M Tracker only (NO KHIS Aggregate)
+# METHODS: M0 (Unadjusted), M1 (Facility), M2 (Catchment), M3 (Bed Capacity),
+#          M1b (Level 4-6), M5 (MOH 718)
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 0. ENVIRONMENT SETUP & DEPENDENCIES
+# -----------------------------------------------------------------------------
+
+rm(list = ls())
+gc()
+Sys.setenv('R_MAX_VSIZE' =64000000000)  
+system("vm_stat")  # macOS
+# Load required libraries
+required_packages <- c(
+  "tidyverse", "openxlsx", "lubridate", "janitor", 
+  "scales", "knitr", "kableExtra", "ggplot2", "patchwork",
+  "stringr", "here"
+)
+
+for (pkg in required_packages) {
+  if (!require(pkg, character.only = TRUE)) {
+    install.packages(pkg, dependencies = TRUE)
+    library(pkg, character.only = TRUE)
+  }
+}
+
+# Set options
+options(
+  scipen = 999,
+  digits = 4,
+  stringsAsFactors = FALSE,
+  width = 120
+)
+# -----------------------------------------------------------------------------
+# 1. SOURCE MASTER CLEANING PIPELINE
+# -----------------------------------------------------------------------------
+getwd()
+source("master_cleaning.R")
+
+# -----------------------------------------------------------------------------
+# 2. DISEASE-SPECIFIC CONSTANTS
+# -----------------------------------------------------------------------------
+
+DISEASE_CONFIG <- list(
+  code_pattern = "ja43,ja24,ja25,jb40.0",
+  label = "Maternal_Complications ",
+  icd11 = "ja43,ja24,ja25,jb40.0",
+  dw = 0.051,
+  rr = 1,
+  year_start = 2022,
+  year_end = 2025,
+  dw_source = "GBD 2019",
+  rr_source = "GBD 2019",
+  methods = c("Unadjusted", "M1_Facility", "M2_Catchment", 
+              "M3_BedCapacity", "M1b_Level4-6", "M5_MOH718")
+
+)
+
+# Output configuration
+OUTPUT_CONFIG <- list(
+  dir = "Outputs",
+  prefix = "Maternal_Complications ",
+  date_stamp = format(Sys.Date(), "%Y%m%d")
+)
+
+# Create output directory
+if (!dir.exists(OUTPUT_CONFIG$dir)) {
+  dir.create(OUTPUT_CONFIG$dir, recursive = TRUE)
+}
+
+OUTPUT_FILE <- file.path(
+  OUTPUT_CONFIG$dir,
+  paste0(OUTPUT_CONFIG$prefix, "_", OUTPUT_CONFIG$date_stamp, ".xlsx")
+)
+
+# -----------------------------------------------------------------------------
+# 3. HELPER FUNCTIONS
+# -----------------------------------------------------------------------------
+
+#' Safe Division - Handles NA/zero denominators
+safe_div <- function(num, den) {
+  ifelse(is.na(den) | den == 0, 0, num / den)
+}
+
+#' Exact Poisson 95% Confidence Intervals
+poisson_ci <- function(n, alpha = 0.05) {
+  if (n == 0) {
+    return(list(lo = 0, hi = qchisq(1 - alpha, 2) / 2))
+  }
+  list(
+    lo = qchisq(alpha / 2, 2 * n) / 2,
+    hi = qchisq(1 - alpha / 2, 2 * (n + 1)) / 2
+  )
+}
+
+#' Levin's Population Attributable Fraction
+levin_paf <- function(cases, pop, rr) {
+  p <- safe_div(cases, pop)
+  safe_div(p * (rr - 1), p * (rr - 1) + 1) * 100
+}
+
+#' Direct Age-Standardized Rate
+compute_asr <- function(data, event_col, pop_col, age_col) {
+  data %>%
+    filter(
+      !is.na(.data[[age_col]]),
+      !is.na(.data[[pop_col]]),
+      .data[[pop_col]] > 0
+    ) %>%
+    mutate(
+      std_weight = safe_div(.data[[pop_col]], sum(.data[[pop_col]], na.rm = TRUE)),
+      age_spec_rate = safe_div(.data[[event_col]], .data[[pop_col]]) * 1e5,
+      weighted_rate = age_spec_rate * std_weight
+    ) %>%
+    summarise(asr = sum(weighted_rate, na.rm = TRUE)) %>%
+    pull(asr)
+}
+
+#' Formatting Helpers
+fmt_n <- function(x) formatC(round(x, 0), format = "f", digits = 0, big.mark = ",")
+fmt_r <- function(x) formatC(round(x, 2), format = "f", digits = 2)
+fmt_p <- function(x) paste0(formatC(round(x, 2), format = "f", digits = 2), "%")
+fmt_ci <- function(est, lo, hi, fmt = fmt_r) {
+  paste0(fmt(est), " (", fmt(lo), " – ", fmt(hi), ")")
+}
+fmt_ci_p <- function(est, lo, hi) {
+  paste0(fmt_p(est), " (", fmt_p(lo), " – ", fmt_p(hi), ")")
+}
+fmt_ci_n <- function(est, lo, hi) {
+  paste0(fmt_n(est), " (", fmt_n(lo), " – ", fmt_n(hi), ")")
+}
+
+#' Extract formatted summary row with rate-based DALYs
+extract_summary_row <- function(s) {
+  tibble(
+    Cases = fmt_ci_n(s$total_cases, s$ci_cases_lo, s$ci_cases_hi),
+    Deaths = fmt_ci_n(s$total_deaths, s$ci_deaths_lo, s$ci_deaths_hi),
+    DALYs = fmt_ci_n(s$total_dalys, s$ci_dalys_lo, s$ci_dalys_hi),
+    `DALYs (Rate per 100k)` = fmt_ci(s$daly_rate, s$daly_rate_lo, s$daly_rate_hi),
+    YLL = fmt_ci_n(s$total_yll, s$yll_ci_lo, s$yll_ci_hi),
+    `YLL per 100k` = fmt_ci(s$yll_rate, s$yll_rate_lo, s$yll_rate_hi),
+    YLD = fmt_ci_n(s$total_yld, s$yld_ci_lo, s$yld_ci_hi),
+    `YLD per 100k` = fmt_ci(s$yld_rate, s$yld_rate_lo, s$yld_rate_hi),
+    Prevalence = fmt_ci(s$crude_prev, s$prev_lo, s$prev_hi),
+    Mortality = fmt_ci(s$mortality_rate, s$mort_lo, s$mort_hi),
+    CFR = fmt_ci_p(s$cfr, s$cfr_lo, s$cfr_hi),
+    `ASR Prevalence` = fmt_ci(s$asr_prev, s$asr_prev_lo, s$asr_prev_hi),
+    `ASR Mortality` = fmt_ci(s$asr_mort, s$asr_mort_lo, s$asr_mort_hi),
+    Seroprevalence = fmt_ci_p(s$seroprev, s$sero_lo, s$sero_hi),
+    PAF = fmt_ci_p(s$paf, s$paf_lo, s$paf_hi)
+  )
+}
+
+# -----------------------------------------------------------------------------
+# 4. POPULATION LOOKUP
+# -----------------------------------------------------------------------------
+
+# Shared population lookup
+# NOTE: previously re-read from the local "Life_Expenctancy (1).xlsx", which
+# fails to open (corrupted / undownloaded iCloud placeholder). `population`
+# is already provided by master_cleaning.R (same underlying CEMA warehouse
+# source) and already includes `life_expectancy`, so we just reuse it here -
+# same approach as the sibling "High ANC mothers" script.
+population<-copy(population)
+population1 <- population %>%
+  group_by(county, year_le, age_group, sex) %>%
+  summarise(
+    pop = sum(population, na.rm = TRUE),
+    life_expectancy = first(life_expectancy),  # Keep life expectancy
+    .groups = "drop"
+  ) %>%
+  mutate(
+    county = case_when(
+      county == "Elgeyo-\n Marakwet" ~ "Elgeyo Marakwet",
+      TRUE ~ county
+    )
+  )|>
+  ungroup()
+
+# Shared join keys
+STRATA_KEYS <- c("county", "Year", "gender", "Age years categorical",
+                 "M&MCCoD  Reporting Mode")
+
+POP_KEYS <- c(
+  "county",
+  "Year" = "year_le",
+  "Age years categorical" = "age_group",
+  "gender" = "sex"
+)
+
+# -----------------------------------------------------------------------------
+# 5. DATA PREPARATION - Maternal Complications & Emergency Obs Care
+# -----------------------------------------------------------------------------
+
+cat("\n", rep("=", 100), "\n", sep = "")
+cat("Maternal Complications & Emergency Obs Care - BURDEN OF DISEASE ANALYSIS\n")
+cat(rep("=", 100), "\n\n", sep = "")
+
+cat("[1] Maternal Complications & Emergency Obs Care records from DHIS2...\n")
+
+# Create standardized dataframe
+df_dfs <- dfs_df %>%
+  mutate(
+    number = 1,
+    `Organisation unit code` = as.character(`Organisation unit code`),
+    `M&MCCoD  Reporting Mode` = case_when(
+      `M&MCCoD  Reporting Mode` %in% c("Mortality", "Bid", "Unknown") ~ "Mortality",
+      TRUE ~ `M&MCCoD  Reporting Mode`
+    )
+  ) %>%
+  left_join(
+    facilities_df,
+    by = c("Organisation unit code" = "code")
+  ) %>%
+  mutate(
+    `Age years categorical` = fix_age_groups(`Age years categorical`),
+    county = fix_county_names(county)
+  )
+
+# Extract Maternal_Complications records
+Maternal_raw <- df_dfs %>%
+  filter(Level3=="Delivery"|grepl(
+    "ja43|ja24|ja25|jb40.0|jb22|jb20",
+    Final_Code,
+    ignore.case = TRUE
+  )) %>%
+  mutate(
+    `Organisation unit code` = as.character(`Organisation unit code`),
+  
+    # Categorize by ICD code
+    icd_category = case_when(
+      grepl("jb2", Final_Code, ignore.case = T)~"Delivery",
+      grepl("ja24",    Final_Code, ignore.case = TRUE) ~ "ja24    - Pre-eclampsia", #0.178
+      grepl("ja43",  Final_Code, ignore.case = TRUE) ~ "ja43.1  - Postpartum haemorrhage",     #0.178                      
+      grepl("ja25",    Final_Code, ignore.case = TRUE) ~ "ja25    - Eclampsia",      #0.312
+      grepl("jb40.0",    Final_Code, ignore.case = TRUE) ~ "jb40.0    - Infections in the puerperium",   #0.198 
+      
+      TRUE ~ "Maternal_Complications"
+    ),
+    group_icd_category=case_when(
+      grepl("jb2", Final_Code, ignore.case = T)~"Total deliveries",
+      TRUE~"Maternal complications"
+    ),
+    
+    `M&MCCoD  Reporting Mode` = case_when(
+      `M&MCCoD  Reporting Mode` %in% c("Mortality", "Bid", "Unknown") ~ "Mortality",
+      TRUE ~ `M&MCCoD  Reporting Mode`
+    )
+  ) %>%
+  left_join(
+    facilities_df %>%
+      mutate(keph_level_name = case_when(
+        code == 13939 ~ "Level 4",
+        TRUE ~ keph_level_name
+      )),
+    by = c("Organisation unit code" = "code")
+  ) %>%
+  mutate(
+    `Age years categorical` = fix_age_groups(`Age years categorical`)
+  ) %>%
+  filter(
+    `Age years categorical` %in% c("15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49")  # FIX: removed stray comma & broken comment block
+  ) %>%
+  filter(gender == "female") %>%
+  filter(
+    Year >= DISEASE_CONFIG$year_start,
+    Year <= DISEASE_CONFIG$year_end
+  ) %>%
+  mutate(
+    dw = case_when(
+      str_detect(Final_Code, "ja43")                            ~ 0.178,
+      str_detect(Final_Code, "ja24")                            ~ 0.138,  
+      str_detect(Final_Code, "ja25")                            ~ 0.312,
+      str_detect(Final_Code, "jb40.0")                          ~ 0.198,
+      TRUE ~ NA_real_
+    )
+  ) %>%
+  rename(
+    keph_level_name = keph_level_name.x,
+    county          = county.x
+  )
+
+cat("   Records found:", nrow(Maternal_raw), "\n")  # FIX: removed extra closing )
+
+
+# Display ICD code distribution
+cat("\n[2] ICD-11 code distribution:\n")
+Maternal_raw %>%
+  group_by(group_icd_category) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  arrange(desc(Count)) %>%
+  pivot_wider(names_from = group_icd_category, values_from = Count)|>
+  mutate(
+    proportions=`Maternal complications`/(`Total deliveries`+ `Maternal complications`)*100
+  )|>
+  print()
+
+# 2b. Proportion of each maternal complication (Pre-eclampsia, Eclampsia, PPH,
+# Infections in the puerperium, etc.) among all Maternal Complications records
+# (deliveries excluded from the denominator here, unlike the group-level
+# proportion above which compares complications to total deliveries).
+cat("\n[2b] Proportion of each condition among Maternal Complications records:\n")
+
+condition_proportions <- Maternal_raw %>%
+  filter(group_icd_category == "Maternal complications") %>%
+  group_by(icd_category) %>%
+  summarise(
+    Records = n(),
+    Morbidity = sum(`M&MCCoD  Reporting Mode` == "Morbidity", na.rm = TRUE),
+    Mortality = sum(`M&MCCoD  Reporting Mode` == "Mortality", na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    `Proportion of Complications (%)` = round(Records / sum(Records) * 100, 2),
+    `Proportion of Morbidity (%)` = round(Morbidity / sum(Morbidity) * 100, 2),
+    `Proportion of Mortality (%)` = round(Mortality / sum(Mortality) * 100, 2)
+  ) %>%
+  arrange(desc(Records))
+
+print(condition_proportions)
+
+delivery_vs_complications_summary <- Maternal_raw %>%
+  group_by(group_icd_category) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  arrange(desc(Count)) %>%
+  pivot_wider(names_from = group_icd_category, values_from = Count) %>%
+  mutate(proportions = `Maternal complications` / (`Total deliveries` + `Maternal complications`) * 100)
+
+# Save early - independent of the KHIS triangulation / DALY sections further
+# down, which depend on external files and a live URL fetch and may fail.
+# These two tables are also added as tabs (`Condition_Proportions`,
+# `Delivery_vs_Complications`) in the main OUTPUT_FILE workbook in section 15.
+PROPORTIONS_FILE <- file.path(
+  OUTPUT_CONFIG$dir,
+  paste0("Maternal_Complications_Condition_Proportions_", OUTPUT_CONFIG$date_stamp, ".xlsx")
+)
+wb_prop <- createWorkbook()
+addWorksheet(wb_prop, "Condition_Proportions")
+writeDataTable(wb_prop, "Condition_Proportions", condition_proportions)
+addWorksheet(wb_prop, "Delivery_vs_Complications")
+writeDataTable(wb_prop, "Delivery_vs_Complications", delivery_vs_complications_summary)
+saveWorkbook(wb_prop, PROPORTIONS_FILE, overwrite = TRUE)
+cat("\n✅ Condition proportions saved early to:\n  ", normalizePath(PROPORTIONS_FILE), "\n")
+
+# Display age distribution
+cat("\n[3] Age distribution:\n")
+Maternal_raw %>%
+  group_by(`Age years categorical`) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  print()
+
+# Display gender distribution
+cat("\n[4] Gender distribution:\n")
+Maternal_raw %>%
+  group_by(Level4) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  print()
+
+# Display reporting mode distribution
+cat("\n[5] Reporting mode distribution:\n")
+Maternal_raw %>%
+  group_by(`M&MCCoD  Reporting Mode`,group_icd_category,Level4) %>%
+  summarise(Count = n(), .groups = "drop") %>%
+  print()
+
+# -----------------------------------------------------------------------------
+# 6. CASE ESTIMATION METHODS
+# -----------------------------------------------------------------------------
+
+
+# -----------------------------------------------------------------------------
+# 6. KHIS AGGREGATE DATA TRIANGULATION
+# -----------------------------------------------------------------------------
+
+cat("\n[3] Loading KHIS aggregate data for triangulation...\n")
+
+# 6a. Tracker summary by strata
+summary_Maternal__complication <-Maternal_raw %>%
+  count(Year, county, gender, `Age years categorical`, `M&MCCoD  Reporting Mode`, group_icd_category,Level4) %>%
+  ungroup() %>%
+  arrange(`M&MCCoD  Reporting Mode`)
+
+# 6b. County-level totals (2022 onwards)
+county_summary <- summary_Maternal__complication %>%
+  group_by(Year, county,group_icd_category) %>%
+  summarise(cases = sum(n), .groups = "drop") %>%
+  ungroup()|>
+  pivot_wider(names_from =group_icd_category, values_from = cases, values_fill = 0)|>
+  ungroup()
+# 6c. KHIS aggregate with reporting rate
+cat("   Reading KHIS Maternal__complication data...\n")
+
+
+# population_1 <- population1 %>%
+#   full_join(deliveries_clean, by = c("year_le" = "year", "county" = "county"))
+population_denominator<-readr::read_csv("Outputs/skilled deliveries.csv")
+names(population_denominator)
+
+## Subset the Maternal__complication population in the country
+## NOTE (2026-08-15): use Total Skilled Deliveries only - do not add Skilled
+## Deliveries Missed Opportunities on top of it.
+denominator<-population_denominator|>
+  mutate(estimated_pregnant=`Total Skilled Deliveries`)|>
+  dplyr::select(county,year=Year,Maternal__complication_pop=estimated_pregnant)
+
+khis_agg <- copy(denominator)
+
+# 6d. Merge tracker with aggregate to derive multiplying factor
+Maternal__complication_data <- county_summary %>%
+  left_join(khis_agg, by = c("county","Year"= "year")) %>%
+  mutate(
+    mult_fac = safe_div(Maternal__complication_pop, (`Total deliveries`+`Maternal complications`))
+  )
+
+# 6e. Distribute aggregate cases using tracker proportions
+
+mtd0_est <- summary_Maternal__complication %>%
+  # filter(group_icd_category!="Total deliveries")|>
+  mutate(
+    total=sum(n),
+    proportion=safe_div(n,total),
+    .by=c(Year,county)
+  ) %>%
+  ungroup() %>%
+  left_join(Maternal__complication_data, by = c("county", "Year")) %>%
+  mutate(estimated_cases = round(Maternal__complication_pop * proportion, 0)) %>%
+  ungroup() %>%
+  dplyr::select(
+    Year, county, gender, `Age years categorical`, `M&MCCoD  Reporting Mode`,group_icd_category,Level4,
+    KHIS_Tracker = n,
+    KHIS_Aggregate = Maternal__complication_pop,
+    # preconception_cases=` Maternal complications`,
+    KHIS_Aggregate_adjusted_cases = Maternal__complication_pop,
+    multiplying_factor = mult_fac,
+    estimated_cases
+  ) %>%
+  mutate(
+    
+    multiplying_factor = round(multiplying_factor, 2),
+    cases_adjusted=round(KHIS_Tracker*multiplying_factor)
+  )
+
+if (interactive()) View(mtd0_est)
+cat("   KHIS triangulation complete\n")
+
+##### =======================================================================================
+
+cat("\n[6] Computing case estimates using all methods...\n")
+
+# Helper to aggregate cases
+# Internal helper: aggregate cases by strata
+aggregate_cases_pop <- function(df) {
+  df %>%
+    group_by(county, Year, gender, keph_level_name,
+             group_icd_category,
+             `Age years categorical`, `M&MCCoD  Reporting Mode`, Level4) %>%
+    summarise(cases = sum(number), .groups = "drop") %>%
+    mutate(
+      `M&MCCoD  Reporting Mode` = case_when(
+        `M&MCCoD  Reporting Mode` %in% c("Mortality", "Bid", "Unknown") ~ "Mortality",
+        TRUE ~ `M&MCCoD  Reporting Mode`
+      )
+    )
+}
+
+## methods
+
+# 7a. Method 1 — Facility-level weighting
+mtd1 <- Maternal_raw %>%
+  aggregate_cases_pop() %>%
+  left_join(
+    weightings %>%
+      dplyr::select(county, `Keph level`, weights_by_facility),
+    by = c("county", "keph_level_name" = "Keph level")
+  ) %>%
+  mutate(
+    cases_weighted = round(safe_div(cases, weights_by_facility), 0)
+  ) %>%
+  group_by(county, gender, `Age years categorical`, Year, `M&MCCoD  Reporting Mode`, group_icd_category,Level4) %>%
+  summarise(
+    cases_total = sum(cases, na.rm = TRUE),
+    estimated_cases_total = sum(cases_weighted, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(khis_agg, by =c("Year"="year","county"))
+
+# 7b. Method 2 — Catchment population weighting
+mtd2 <- Maternal_raw %>%
+  aggregate_cases_pop() %>%
+  left_join(
+    weightings %>%
+      dplyr::select(county, `Keph level`, weight_by_catchment_pop) %>%
+      filter(!is.na(weight_by_catchment_pop)),
+    by = c("county", "keph_level_name" = "Keph level")
+  ) %>%
+  mutate(
+    cases_weighted = round(safe_div(cases, weight_by_catchment_pop), 0)
+  ) %>%
+  group_by(county, gender, `Age years categorical`, Year, `M&MCCoD  Reporting Mode`, group_icd_category,Level4) %>%
+  summarise(
+    cases_total = sum(cases, na.rm = TRUE),
+    estimated_cases_total = sum(cases_weighted, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(khis_agg, by =c("Year"="year","county"))
+
+# 7c. Method 3 — Bed capacity weighting
+mtd3 <- Maternal_raw %>%
+  aggregate_cases_pop() %>%
+  left_join(
+    weightings %>%
+      dplyr::select(county, weght_by_bedcapacity) %>%
+      filter(!is.na(weght_by_bedcapacity)),
+    by = "county"
+  ) %>%
+  mutate(
+    cases_weighted = round(safe_div(cases, weght_by_bedcapacity), 0)
+  ) %>%
+  group_by(county, gender, `Age years categorical`, Year, `M&MCCoD  Reporting Mode`,group_icd_category,Level4) %>%
+  summarise(
+    cases_total = sum(cases, na.rm = TRUE),
+    estimated_cases_total = sum(cases_weighted, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(khis_agg, by =c("Year"="year","county"))
+
+# 7d. Method 1b — Level 4-6 reporting rate
+mtd1b <- Maternal_raw %>%
+  aggregate_cases_pop() %>%
+  left_join(
+    weightings %>%
+      dplyr::select(county, `weights by_level_4_6`) %>%
+      filter(!is.na(`weights by_level_4_6`)),
+    by = "county"
+  ) %>%
+  mutate(
+    cases_weighted = round(safe_div(cases, `weights by_level_4_6`), 0)
+  ) %>%
+  group_by(county, gender, `Age years categorical`, Year, `M&MCCoD  Reporting Mode`,group_icd_category,Level4) %>%
+  summarise(
+    cases_total = sum(cases, na.rm = TRUE),
+    estimated_cases_total = sum(cases_weighted, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(khis_agg, by =c("Year"="year","county")) %>%
+  rename(group_icd_category_level6_method = estimated_cases_total)
+
+# 7e. Method 5 — MOH 718 reporting rate
+mtd5 <- Maternal_raw %>%
+  aggregate_cases_pop() %>%
+  left_join(
+    moh_718_rate,
+    by = c("Year" = "year", "county")
+  ) %>%
+  mutate(
+    cases_weighted = round(safe_div(cases, rate1 / 100), 0)
+  ) %>%
+  group_by(county, gender, `Age years categorical`, Year, `M&MCCoD  Reporting Mode`,group_icd_category,Level4) %>%
+  summarise(
+    cases_total = sum(cases, na.rm = TRUE),
+    estimated_cases_total = sum(cases_weighted, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(khis_agg, by =c("Year"="year","county")) %>%
+  rename(MOH_718_reporting_rate = estimated_cases_total)
+
+# 7f. Combine all methods
+combined_data <- mtd1 %>%
+  left_join(
+    mtd2 %>% dplyr::select(-cases_total, -Maternal__complication_pop,-Maternal__complication_pop) %>%
+      rename(mtd2 = estimated_cases_total),
+    by = c("county" ,
+           "Year"   ,
+           "gender"  ,
+           "Age years categorical"  ,
+           "M&MCCoD  Reporting Mode",
+           "group_icd_category",
+           "Level4"
+           )
+  ) %>%
+  left_join(
+    mtd3 %>% dplyr::select(-cases_total, -Maternal__complication_pop,-Maternal__complication_pop) %>% rename(mtd3 = estimated_cases_total),
+    by = c("county" ,
+           "Year"   ,
+           "gender"  , 
+           "Age years categorical"  ,
+           "M&MCCoD  Reporting Mode",
+           "group_icd_category",
+           "Level4"
+           )
+  ) %>%
+  left_join(
+    mtd1b %>% dplyr::select(-cases_total, -Maternal__complication_pop,-Maternal__complication_pop),
+    by = c("county" ,
+           "Year"   ,
+           "gender"  , 
+           "Age years categorical"  ,
+           "M&MCCoD  Reporting Mode",
+           "group_icd_category",
+           "Level4")
+  ) %>%
+  left_join(
+    mtd5 %>% dplyr::select(-cases_total, -Maternal__complication_pop,-Maternal__complication_pop),
+    by = c("county" , 
+           "Year"   ,
+           "gender"  ,
+           "Age years categorical"  ,
+           "M&MCCoD  Reporting Mode",
+           "group_icd_category",
+           "Level4")
+  ) %>%
+  left_join(mtd0_est, by = c("county" ,
+                             "Year"   ,
+                             "gender"  ,
+                             "Age years categorical"  ,
+                             "M&MCCoD  Reporting Mode",
+                             "group_icd_category",
+                             "Level4"
+                             ))
+
+# 7g. Annual totals by method
+cat("\n[5] Annual case totals by method:\n")
+combined_data %>%
+  group_by(Year,group_icd_category,Level4
+           ) %>%
+  summarise(
+    Unadjusted = sum(cases_total, na.rm = TRUE),
+    Method1 = sum(estimated_cases_total, na.rm = TRUE),
+    Method2 = sum(mtd2, na.rm = TRUE),
+    Method3 = sum(mtd3, na.rm = TRUE),
+    Method1b = sum(group_icd_category_level6_method, na.rm = TRUE),
+    Method5 = sum(MOH_718_reporting_rate, na.rm = TRUE),
+    KHIS = sum(estimated_cases, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  print()
+
+# -----------------------------------------------------------------------------
+# 8. MORBIDITY ANALYSIS (YLD)
+# -----------------------------------------------------------------------------
+
+cat("\n[6] Computing morbidity (YLD)...\n")
+
+morbidity_data <- combined_data %>%
+  filter(`M&MCCoD  Reporting Mode` == "Morbidity") %>%
+  group_by(county, Year, gender, `Age years categorical`,group_icd_category,Level4) %>%
+  summarise(
+    # Population
+    # Use distinct population - take the first value since it's repeated
+    population_total = first(Maternal__complication_pop, na.rm = TRUE),
+    cases_unadjusted = sum(cases_total, na.rm = TRUE),
+    method1_cases = sum(estimated_cases_total, na.rm = TRUE),
+    method2_cases = sum(mtd2, na.rm = TRUE),
+    method3_cases = sum(mtd3, na.rm = TRUE),
+    method1b_cases = sum(group_icd_category_level6_method, na.rm = TRUE),
+    
+    method5_cases=sum(MOH_718_reporting_rate, na.rm = T),
+    
+    method0_cases=sum(estimated_cases,na.rm=T),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    # Prevalence rates (per 100,000)
+    prev_unadjusted = round(safe_div(cases_unadjusted, population_total) * 1e5, 3),
+    prev_method1 = round(safe_div(method1_cases, population_total) * 1e5, 3),
+    prev_method2 = round(safe_div(method2_cases, population_total) * 1e5, 3),
+    prev_method3 = round(safe_div(method3_cases, population_total) * 1e5, 3),
+    prev_method1b = round(safe_div(method1b_cases, population_total) * 1e5, 3),
+    prev_method5 = round(safe_div(method5_cases, population_total) * 1e5, 3),
+    prev_method0 = round(safe_div(method0_cases, population_total) * 1e5, 3),
+    # YLD = Prevalence × Disability Weight
+    yld_unadjusted = cases_unadjusted * 0.0051,
+    yld_method1 = method1_cases * 0.0051,
+    yld_method2 = method2_cases * 0.0051,
+    yld_method3 = prev_method3 * 0.0051,
+    yld_method1b = method1b_cases * 0.0051,
+    yld_method5 = method5_cases * 0.0051,
+    yld_method0=method0_cases*0.0051,
+    ## YLD prevalence rate
+    yld_unadjusted_rate=prev_unadjusted*0.0051,
+    yld_method1_rate=prev_method1*0.0051,
+    yld_method2_rate=prev_method2*0.0051,
+    yld_method3_rate=prev_method3*0.0051,
+    yld_method1b_rate=prev_method1b*0.0051,
+    yld_method5_rate=prev_method5*0.0051,
+    yld_method0_rate=prev_method0*0.0051
+  )
+
+
+
+
+# -----------------------------------------------------------------------------
+# 9. MORTALITY ANALYSIS (YLL)
+# -----------------------------------------------------------------------------
+
+cat("\n[7] Computing mortality (YLL)...\n")
+
+## Read the life expectancy data and get the columns for computing the yll
+library(readr)
+
+
+life_expectancy <-   fread("https://warehouse.cema.africa/api/v2/dataset/life-expenctancy/CKmbjJIQYe0?fmt=csv" )|>
+  filter(sex=="female")
+## Get the mortality data and compute the yll
+mortality_data <- combined_data %>%
+  filter(`M&MCCoD  Reporting Mode` == "Mortality") %>%
+  group_by(county, Year, gender, `Age years categorical`,group_icd_category,Level4) %>%
+  summarise(
+    deaths_unadjusted = sum(cases_total, na.rm = TRUE),
+    deaths_method1 = sum(estimated_cases_total, na.rm = TRUE),
+    deaths_method2 = sum(mtd2, na.rm = TRUE),
+    deaths_method3 = sum(mtd3, na.rm = TRUE),
+    deaths_method1b = sum(group_icd_category_level6_method, na.rm = TRUE),
+    deaths_method5 = sum(MOH_718_reporting_rate, na.rm = TRUE),
+ 
+    # Population
+    # Use distinct population - take the first value since it's repeated
+    population = first(Maternal__complication_pop, na.rm = TRUE),
+    deaths_method0=sum(estimated_cases,na.rm=T),
+    
+    .groups = "drop"
+  ) %>%
+  left_join(
+    life_expectancy|>
+      dplyr::select(county, sex, age_group, year_le, life_expectancy)|>
+      mutate(year_le=as.numeric(year_le)),
+    by = c("county", "gender" = "sex", 
+           "Age years categorical" = "age_group", 
+           "Year" = "year_le")
+  ) %>%
+  mutate(
+    # YLL = Deaths × Life Expectancy
+    yll_unadjusted = deaths_unadjusted * life_expectancy,
+    yll_method1 = deaths_method1 * life_expectancy,
+    yll_method2 = deaths_method2 * life_expectancy,
+    yll_method3 = deaths_method3 * life_expectancy,
+    yll_method1b = deaths_method1b * life_expectancy,
+    yll_method5 = deaths_method5 * life_expectancy,
+    yll_method0=deaths_method0*life_expectancy,
+    
+    # YLL rates (per 100,000)
+    yll_rate_unadjusted = safe_div(deaths_unadjusted, population) * 1e5 * life_expectancy,
+    yll_rate_method1 = safe_div(deaths_method1, population) * 1e5 * life_expectancy,
+    yll_rate_method2 = safe_div(deaths_method2, population) * 1e5 * life_expectancy,
+    yll_rate_method3 = safe_div(deaths_method3, population) * 1e5 * life_expectancy,
+    yll_rate_method1b = safe_div(deaths_method1b, population) * 1e5 * life_expectancy,
+    yll_rate_method5 = safe_div(deaths_method5, population) * 1e5 * life_expectancy,
+    yll_rate_method0=safe_div(deaths_method0,population)*1e5*life_expectancy
+  )
+
+# -----------------------------------------------------------------------------
+# 10. COMPLETE Maternal__complications DATAFRAME (DALYs)
+# -----------------------------------------------------------------------------
+
+cat("\n[8] Building complete Maternal__complications dataframe with DALYs...\n")
+
+Maternal__complications_complete <- morbidity_data %>%
+  full_join(
+    mortality_data,
+    by = c("county", "Year", "gender", "Age years categorical","group_icd_category","population_total"="population","Level4")
+  ) %>%
+  mutate(
+    # Replace NAs with zeros
+    across(where(is.numeric), ~ replace_na(.x, 0)),
+    
+    # Crude DALYs (YLL + YLD)
+    dalys_unadjusted = yll_unadjusted + yld_unadjusted,
+    dalys_method1 = yll_method1 + yld_method1,
+    dalys_method2 = yll_method2 + yld_method2,
+    dalys_method3 = yll_method3 + yld_method3,
+    dalys_method1b = yll_method1b + yld_method1b,
+    dalys_method5 = yll_method5 + yld_method5,
+    dalys_method0=yll_method0+yld_method0,
+    
+    # DALY rates (per 100,000)
+    daly_rate_unadjusted = yll_rate_unadjusted + yld_unadjusted_rate,
+    daly_rate_method1 = yll_rate_method1 + yld_method1_rate,
+    daly_rate_method2 = yll_rate_method2 + yld_method2_rate,
+    daly_rate_method3 = yll_rate_method3 + yld_method3_rate,
+    daly_rate_method1b = yll_rate_method1b + yld_method1b_rate,
+    daly_rate_method5 = yll_rate_method5 + yld_method5_rate,
+    daly_rate_method0=yll_rate_method0+yld_method0_rate
+  ) %>%
+  filter(!is.na(county))
+
+cat("   Complete dataset rows:", nrow(Maternal__complications_complete), "\n")
+
+# -----------------------------------------------------------------------------
+# 11. NATIONAL SUMMARY
+# -----------------------------------------------------------------------------
+
+cat("\n[9] Generating national summary...\n")
+pop_data<-Maternal__complications_complete|>
+  distinct(
+    Year,county, population_total,.keep_all = T)|>
+  dplyr::select(
+    county,
+    Year,
+    population_total
+  )|>
+  group_by(Year)|>
+  summarise(tt=sum(unique(population_total)))
+  
+
+national_summary <- Maternal__complications_complete %>%
+  filter(!is.na(gender), !is.na(`Age years categorical`) & group_icd_category!="Total_deliveries") %>%
+  left_join(pop_data,by=c("Year"))|>
+  
+  group_by(Year, gender, `Age years categorical`, group_icd_category,Level4) %>%
+summarise(
+ ## population
+  population_total =sum(unique(tt)) ,
+  # Cases
+    cases_unadjusted = sum(cases_unadjusted, na.rm = TRUE),
+    cases_method1 = sum(method1_cases, na.rm = TRUE),
+    cases_method2 = sum(method2_cases, na.rm = TRUE),
+    cases_method3 = sum(method3_cases, na.rm = TRUE),
+    cases_method1b = sum(method1b_cases, na.rm = TRUE),
+    cases_method5 = sum(method5_cases, na.rm = TRUE),
+    cases_method0=sum(method0_cases),
+    
+    # Prevalence rates
+    prev_unadjusted = round(safe_div(cases_unadjusted, population_total) * 1e5, 3),
+    prev_method1 = round(safe_div(cases_method1, population_total) * 1e5, 3),
+    prev_method2 = round(safe_div(cases_method2, population_total) * 1e5, 3),
+    prev_method3 = round(safe_div(cases_method3, population_total) * 1e5, 3),
+    prev_method1b = round(safe_div(cases_method1b, population_total) * 1e5, 3),
+    prev_method5 = round(safe_div(cases_method5, population_total) * 1e5, 3),
+    prev_method0=round(safe_div(cases_method0, population_total)*1e5,3),
+    
+    # Deaths
+    deaths_unadjusted = sum(deaths_unadjusted, na.rm = TRUE),
+    deaths_method1 = sum(deaths_method1, na.rm = TRUE),
+    deaths_method2 = sum(deaths_method2, na.rm = TRUE),
+    deaths_method3 = sum(deaths_method3, na.rm = TRUE),
+    deaths_method1b = sum(deaths_method1b, na.rm = TRUE),
+    deaths_method5 = sum(deaths_method5, na.rm = TRUE),
+    deaths_method0=sum(deaths_method0, na.rm = T),
+    
+    # YLD
+    yld_unadjusted = sum(yld_unadjusted, na.rm = TRUE),
+    yld_method1 = sum(yld_method1, na.rm = TRUE),
+    yld_method2 = sum(yld_method2, na.rm = TRUE),
+    yld_method3 = sum(yld_method3, na.rm = TRUE),
+    yld_method1b = sum(yld_method1b, na.rm = TRUE),
+    yld_method5 = sum(yld_method5, na.rm = TRUE),
+    yld_method0=sum(yld_method0, na.rm = T),
+    
+    # YLL
+    yll_unadjusted = sum(yll_unadjusted, na.rm = TRUE),
+    yll_method1 = sum(yll_method1, na.rm = TRUE),
+    yll_method2 = sum(yll_method2, na.rm = TRUE),
+    yll_method3 = sum(yll_method3, na.rm = TRUE),
+    yll_method1b = sum(yll_method1b, na.rm = TRUE),
+    yll_method5 = sum(yll_method5, na.rm = TRUE),
+    yll_method0=sum(yll_method0, na.rm = T),
+    
+    # Crude DALYs
+    dalys_unadjusted = sum(dalys_unadjusted, na.rm = TRUE),
+    dalys_method1 = sum(dalys_method1, na.rm = TRUE),
+    dalys_method2 = sum(dalys_method2, na.rm = TRUE),
+    dalys_method3 = sum(dalys_method3, na.rm = TRUE),
+    dalys_method1b = sum(dalys_method1b, na.rm = TRUE),
+    dalys_method5 = sum(dalys_method5, na.rm = TRUE),
+    dalys_method0=sum(dalys_method0, na.rm = T),
+    
+    # DALY rates
+    daly_rate_unadjusted = sum(daly_rate_unadjusted, na.rm = TRUE),
+    daly_rate_method1 = sum(daly_rate_method1, na.rm = TRUE),
+    daly_rate_method2 = sum(daly_rate_method2, na.rm = TRUE),
+    daly_rate_method3 = sum(daly_rate_method3, na.rm = TRUE),
+    daly_rate_method1b = sum(daly_rate_method1b, na.rm = TRUE),
+    daly_rate_method5 = sum(daly_rate_method5, na.rm = TRUE),
+    daly_rate_method0=sum(daly_rate_method0, na.rm = T),
+    .groups = "drop"
+  )|>
+  mutate(
+    population=round(population_total*(cases_unadjusted/sum(cases_unadjusted)),0),.by=Year
+  )
+if (interactive()) View(national_summary)
+# -----------------------------------------------------------------------------
+# 12. ANNUAL TOTALS
+# -----------------------------------------------------------------------------
+
+cat("\n[10] Computing annual totals...\n")
+
+annual_totals <- national_summary %>%
+  
+  group_by(Year,group_icd_category,Level4) %>%
+  summarise(
+    # Population
+    population = sum(unique(population)),
+    
+    # Cases
+    cases_unadjusted = sum(cases_unadjusted),
+    cases_method1 = sum(cases_method1),
+    cases_method2 = sum(cases_method2),
+    cases_method3 = sum(cases_method3),
+    cases_method1b = sum(cases_method1b),
+    cases_method5 = sum(cases_method5),
+    cases_method0=sum(cases_method0),
+    
+    # Deaths
+    deaths_unadjusted = sum(deaths_unadjusted),
+    deaths_method1 = sum(deaths_method1),
+    deaths_method2 = sum(deaths_method2),
+    deaths_method3 = sum(deaths_method3),
+    deaths_method1b = sum(deaths_method1b),
+    deaths_method5 = sum(deaths_method5),
+    deaths_method0=sum(deaths_method0),
+    
+    # Crude DALYs
+    dalys_unadjusted = round(sum(dalys_unadjusted), 2),
+    dalys_method1 = round(sum(dalys_method1), 2),
+    dalys_method2 = round(sum(dalys_method2), 2),
+    dalys_method3 = round(sum(dalys_method3), 2),
+    dalys_method1b = round(sum(dalys_method1b), 2),
+    dalys_method5 = round(sum(dalys_method5), 2),
+    dalys_method0=round(sum(dalys_method0),2),
+    
+    # DALY rates (per 100,000)
+    daly_rate_unadjusted = round(sum(daly_rate_unadjusted), 2),
+    daly_rate_method1 = round(sum(daly_rate_method1), 2),
+    daly_rate_method2 = round(sum(daly_rate_method2), 2),
+    daly_rate_method3 = round(sum(daly_rate_method3), 2),
+    daly_rate_method1b = round(sum(daly_rate_method1b), 2),
+    daly_rate_method5 = round(sum(daly_rate_method5), 2),
+    daly_rate_method0=round(sum(daly_rate_method0),2),
+    
+    .groups = "drop"
+  )
+
+## filter for the Maternal__complications  Respiratory distress of newborn totals for the year
+cat("\n=== Maternal__complications Annual Totals ===\n")
+
+
+## Annula totals for the Maternal__complications  
+Maternal__complications_annual_totals<-annual_totals|>
+  filter(!is.na(group_icd_category))|>
+  mutate(Maternal__complications_total=cases_unadjusted+deaths_unadjusted)
+
+
+
+Maternal__complications_to_cases<-Maternal__complications_annual_totals|>
+  dplyr::select(Year,Maternal__complications_total,population, deaths_unadjusted,cases_unadjusted)|>
+  mutate(
+    proportions_cases=Maternal__complications_total/population,
+    prop_deaths_to_cases=deaths_unadjusted/Maternal__complications_total,
+    deaths_to_cases_overall=deaths_unadjusted/population
+  )|>
+  ungroup()|>
+  dplyr::select(
+    Year,
+    proportions_cases,
+    prop_deaths_to_cases,
+    deaths_to_cases_overall
+  )
+
+# -----------------------------------------------------------------------------
+# 13. SUMMARY STATISTICS WITH 95% CI
+# -----------------------------------------------------------------------------
+
+cat("\n[11] Computing summary statistics with 95% CI...\n")
+
+# Get total population
+# total_population <- Maternal__complications_complete %>%
+#   filter(!is.na(group_icd_category)) %>%
+#   group_by(Year) %>%
+#   pull(population_total) %>%
+#   sum(na.rm = TRUE)*0.5
+
+## Total population across all years
+total_population <- Maternal__complications_complete %>%
+  filter(!is.na(group_icd_category)) %>%
+  distinct(county,Year, population_total) %>%
+  summarise(total = sum(population_total, na.rm = TRUE)) %>%
+  pull(total)
+
+#' Compute comprehensive summary for a method
+compute_method_summary <- function(data, 
+                                   case_col, death_col, yld_col, yll_col, 
+                                   daly_col, daly_rate_col, method_name) {
+  
+  # Total counts
+  total_cases <- sum(data[[case_col]], na.rm = TRUE)
+  total_deaths <- sum(data[[death_col]], na.rm = TRUE)
+  total_yld <- sum(data[[yld_col]], na.rm = TRUE)
+  total_yll <- sum(data[[yll_col]], na.rm = TRUE)
+  total_dalys <- sum(data[[daly_col]], na.rm = TRUE)
+  total_daly_rate <- sum(data[[daly_rate_col]], na.rm = TRUE)
+  
+  # Confidence intervals
+  ci_cases <- poisson_ci(total_cases)
+  ci_deaths <- poisson_ci(total_deaths)
+  ci_dalys <- poisson_ci(round(total_dalys))
+  ci_yld <- poisson_ci(round(total_yld))
+  ci_yll <- poisson_ci(round(total_yll))
+  
+  # Rates
+  crude_prev <- safe_div(total_cases, total_population) * 1e5
+  mortality_rate <- safe_div(total_deaths, total_population) * 1e5
+  cfr <- safe_div(total_deaths, total_cases + total_deaths) * 100
+  daly_rate <- safe_div(total_dalys, total_population)
+  
+  # CI for rates
+  prev_lo <- safe_div(ci_cases$lo, total_population) * 1e5
+  prev_hi <- safe_div(ci_cases$hi, total_population) * 1e5
+  mort_lo <- safe_div(ci_deaths$lo, total_population) * 1e5
+  mort_hi <- safe_div(ci_deaths$hi, total_population) * 1e5
+  daly_rate_lo <- safe_div(ci_dalys$lo, total_population) * 1e5
+  daly_rate_hi <- safe_div(ci_dalys$hi, total_population) * 1e5
+  
+  # PAF
+  paf <- levin_paf(total_cases, total_population, DISEASE_CONFIG$rr)
+  paf_lo <- levin_paf(ci_cases$lo, total_population, DISEASE_CONFIG$rr)
+  paf_hi <- levin_paf(ci_cases$hi, total_population, DISEASE_CONFIG$rr)
+  
+  # Return comprehensive summary
+  tibble(
+    Method = method_name,
+    Cases = fmt_ci_n(total_cases, ci_cases$lo, ci_cases$hi),
+    Deaths = fmt_ci_n(total_deaths, ci_deaths$lo, ci_deaths$hi),
+    YLD = fmt_ci_n(total_yld, ci_yld$lo, ci_yld$hi),
+    YLL = fmt_ci_n(total_yll, ci_yll$lo, ci_yll$hi),
+    DALYs = fmt_ci_n(total_dalys, ci_dalys$lo, ci_dalys$hi),
+    `DALY Rate (per 100k)` = fmt_ci(daly_rate, daly_rate_lo, daly_rate_hi),
+    Prevalence = fmt_ci(crude_prev, prev_lo, prev_hi),
+    # Morbidity=fmt_c1(morbidity_rate, morb_lo,morb_hi),
+    Mortality = fmt_ci(mortality_rate, mort_lo, mort_hi),
+    CFR = fmt_ci_p(cfr, 
+                   safe_div(ci_deaths$lo, total_cases + total_deaths) * 100,
+                   safe_div(ci_deaths$hi, total_cases + total_deaths) * 100),
+    PAF = fmt_ci_p(paf, paf_lo, paf_hi),
+    `Total DALY Rate` = total_daly_rate
+  )
+}
+
+# Compute for all methods
+summary_by_method <- bind_rows(
+  
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "cases_unadjusted", "deaths_unadjusted",
+                         "yld_unadjusted", "yll_unadjusted", "dalys_unadjusted",
+                         "daly_rate_unadjusted", "Unadjusted"),
+  
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "cases_unadjusted", "deaths_unadjusted",
+                         "yld_unadjusted", "yll_unadjusted", "dalys_unadjusted",
+                         "daly_rate_unadjusted", "Unadjusted"),
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method1_cases", "deaths_method1",
+                         "yld_method1", "yll_method1", "dalys_method1",
+                         "daly_rate_method1", "Method 1 (Facility)"),
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method2_cases", "deaths_method2",
+                         "yld_method2", "yll_method2", "dalys_method2",
+                         "daly_rate_method2", "Method 2 (Catchment)"),
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method3_cases", "deaths_method3",
+                         "yld_method3", "yll_method3", "dalys_method3",
+                         "daly_rate_method3", "Method 3 (Bed Capacity)"),
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method1b_cases", "deaths_method1b",
+                         "yld_method1b", "yll_method1b", "dalys_method1b",
+                         "daly_rate_method1b", "Method 1b (Level 4-6)"),
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method5_cases", "deaths_method5",
+                         "yld_method5", "yll_method5", "dalys_method5",
+                         "daly_rate_method5", "Method 5 (MOH 718)"),
+  compute_method_summary(Maternal__complications_complete|>
+                           filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method0_cases", "deaths_method0",
+                         "yld_method0", "yll_method0", "dalys_method0",
+                         "daly_rate_method0", "Method 0 KHIS Aggregate")
+)
+
+# -----------------------------------------------------------------------------
+# 14. AGE-STANDARDIZED RATES
+# -----------------------------------------------------------------------------
+
+cat("\n[12] Computing age-standardized rates...\n")
+
+#' Compute ASR for all methods
+compute_asr_all_methods <- function(data, case_col, death_col, pop_col) {
+  
+  # ASR for cases
+  asr_cases <- data %>%
+    group_by(`Age years categorical`,Level4) %>%
+    summarise(
+      cases = sum(.data[[case_col]], na.rm = TRUE),
+      pop = sum(.data[[pop_col]], na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    compute_asr("cases", "pop", "Age years categorical")
+  
+  # ASR for deaths
+  asr_deaths <- data %>%
+    group_by(`Age years categorical`) %>%
+    summarise(
+      deaths = sum(.data[[death_col]], na.rm = TRUE),
+      pop = sum(.data[[pop_col]], na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    compute_asr("deaths", "pop", "Age years categorical")
+  
+  return(list(asr_cases = asr_cases, asr_deaths = asr_deaths))
+}
+
+# Compute ASR for all methods
+asr_results <- list(
+  Unadjusted = compute_asr_all_methods(Maternal__complications_complete|>
+                                         filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "cases_unadjusted", "deaths_unadjusted", "population_total"),
+  Method1 = compute_asr_all_methods(Maternal__complications_complete|>
+                                      filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method1_cases", "deaths_method1", "population_total"),
+  Method2 = compute_asr_all_methods(Maternal__complications_complete|>
+                                      filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method2_cases", "deaths_method2", "population_total"),
+  Method3 = compute_asr_all_methods(Maternal__complications_complete|>
+                                      filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method3_cases", "deaths_method3", "population_total"),
+  Method1b = compute_asr_all_methods(Maternal__complications_complete|>
+                                       filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method1b_cases", "deaths_method1b", "population_total"),
+  Method5 = compute_asr_all_methods(Maternal__complications_complete|>
+                                      filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method5_cases", "deaths_method5", "population_total"),
+  Method0 = compute_asr_all_methods(Maternal__complications_complete|>
+                                      filter(!is.na(group_icd_category) & group_icd_category!="Total deliveries"), "method0_cases", "deaths_method0", "population_total")
+)
+
+# Format ASR results
+asr_summary <- tibble(
+  Method = names(asr_results),
+  `ASR Prevalence` = map_dbl(asr_results, ~ .x$asr_cases),
+  `ASR Mortality` = map_dbl(asr_results, ~ .x$asr_deaths)
+)
+
+# -----------------------------------------------------------------------------
+# 15. EXPORT TO EXCEL
+# -----------------------------------------------------------------------------
+
+cat("\n[13] Exporting results to Excel...\n")
+
+# Create workbook
+wb <- createWorkbook()
+
+# Define styles
+header_style <- createStyle(
+  fgFill = "#1A3C5E",
+  fontColour = "#FFFFFF",
+  textDecoration = "bold",
+  halign = "center",
+  valign = "center",
+  border = "Bottom",
+  borderColour = "#FFFFFF",
+  fontSize = 11,
+  fontName = "Calibri",
+  wrapText = TRUE
+)
+
+num_style <- createStyle(
+  numFmt = "0.000",
+  halign = "center",
+  fontName = "Calibri",
+  fontSize = 10
+)
+
+int_style <- createStyle(
+  numFmt = "#,##0",
+  halign = "center",
+  fontName = "Calibri",
+  fontSize = 10
+)
+
+# Function to write sheets
+write_sheet <- function(wb, sheet_name, data_df, include_header = TRUE) {
+  addWorksheet(wb, sheetName = sheet_name, gridLines = FALSE)
+  
+  if (include_header) {
+    writeDataTable(wb, sheet = sheet_name, x = data_df, startRow = 1,
+                   tableStyle = "TableStyleMedium2", headerStyle = header_style,
+                   withFilter = TRUE, bandedRows = TRUE)
+  } else {
+    writeData(wb, sheet = sheet_name, x = data_df, startRow = 1)
+  }
+  
+  # Auto-width columns
+  setColWidths(wb, sheet_name, cols = seq_along(names(data_df)), widths = "auto")
+  freezePane(wb, sheet_name, firstRow = TRUE)
+}
+
+## We add the intervention code
+
+intervention <- tribble(
+  ~intervention_name, ~`Intervention No`,
+  "Maternal complication management - Blood transfusion, PPH, Pre-eclampsia, Eclampsia, Sepsis", "INTERV-RMNCAH-2026-04-0006"
+  # ,
+  # "Delivery Tariff Revision and Unbundling of Labour Monitoring from Delivery", "INTERV-NRFH-2026-04-0006"
+)
+Maternal__complications_complete1<-Maternal__complications_complete|>
+  filter(!is.na(group_icd_category)&group_icd_category!="Total deliveries")|>
+  dplyr::select( everything()) |>
+  crossing( intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())|>
+  mutate(
+    prop=cases_unadjusted/sum(cases_unadjusted),
+    .by = c(Year,county),
+    population_complications=round(population_total * prop)
+  )
+national_summary1<-national_summary|>filter(group_icd_category!="Total deliveries")|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange() |>
+  dplyr::select(`Intervention No`, intervention_name, everything())|>
+  dplyr::select(-population_total)
+
+annual_totals1<-annual_totals|>
+  # filter(
+  # group_icd_category!="Total deliveries"
+  # )|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())
+
+summary_by_method1<-summary_by_method|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())
+asr_summary1<-asr_summary|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())
+
+## add the renaming function for the cleaning for all names
+library(dplyr)
+library(stringr)
+
+rename_burden <- function(df) {
+  df %>%
+    rename_with(~ str_replace(.x, "unadjusted", "observed"), contains("unadjusted")) %>%
+    rename_with(~ str_replace_all(.x, c(
+      "method1b" = "facility_weighting_level4_6_method",
+      "method1"  = "facility_weighting_level2_6_method",
+      "method2"  = "probable_catchment_population_method",
+      "method3"  = "bed_capacity_weighting_method",
+      "method5"  = "MOH718_reporting_rate_method",
+      "method0"  = "KHIS_aggregate"
+    )))
+}
+## rename all the data
+
+# 15.1 Main results
+write_sheet(wb, "Maternal_comp_Complete", Maternal__complications_complete2<-rename_burden(Maternal__complications_complete1))
+write_sheet(wb, "National_Summary", national_summary1<-rename_burden( national_summary1))
+write_sheet(wb, "Annual_Totals", annual_totals1<-rename_burden(annual_totals1))
+write_sheet(wb, "Summary_by_Method", summary_by_method1<-rename_burden(summary_by_method1))
+write_sheet(wb, "ASR_Summary", asr_summary1<-rename_burden(asr_summary1))
+write_sheet(wb, "Condition_Proportions", condition_proportions)
+write_sheet(wb, "Delivery_vs_Complications", delivery_vs_complications_summary)
+
+# 15.2 County-level summaries
+county_summary <- Maternal__complications_complete1 %>%
+  
+  group_by(county,Year) %>%
+  summarise(
+    # Population
+    # Use distinct population - take the first value since it's repeated
+    population_total = first(population_total, na.rm = TRUE),
+    Cases = sum(cases_unadjusted, na.rm = TRUE),
+    Deaths = sum(deaths_unadjusted, na.rm = TRUE),
+    DALYs = round(sum(dalys_unadjusted, na.rm = TRUE), 2),
+    `DALY Rate` = round(safe_div(sum(dalys_unadjusted, na.rm = TRUE), 
+                                 sum(population_total, na.rm = TRUE)) * 1e5, 2),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(DALYs))|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())
+
+## Rename the columns well 
+write_sheet(wb, "County_Summary", county_summary<-rename_burden(county_summary))
+
+# 15.3 Method comparison
+method_comparison <- Maternal__complications_complete %>%
+  filter(!is.na(group_icd_category))|>
+  group_by(Year) %>%
+  summarise(
+    Population = sum(unique(population_total), na.rm = TRUE),
+    morbidity_unadjusted=sum(cases_unadjusted),
+    morbidity_KHIS_Agg_cases=sum(method0_cases,na.rm=T),
+    mortality_unadjusted=sum(deaths_unadjusted),
+    mortality_KHIS_Agg_cases=sum(deaths_method0,na.rm=T),
+    `DALYs_Unadjusted` = round(sum(dalys_unadjusted, na.rm = TRUE), 0),
+    `DALYs_Method1` = round(sum(dalys_method1, na.rm = TRUE), 0),
+    `DALYs_Method2` = round(sum(dalys_method2, na.rm = TRUE), 0),
+    `DALYs_Method3` = round(sum(dalys_method3, na.rm = TRUE), 0),
+    `DALYs_Method1b` = round(sum(dalys_method1b, na.rm = TRUE), 0),
+    `DALYs_Method5` = round(sum(dalys_method5, na.rm = TRUE), 0),
+    `DALYs_KHIS Aggregate` = round(sum(dalys_method0, na.rm = TRUE), 0),
+    .groups = "drop"
+  )
+method_comparison<-method_comparison|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())
+
+
+## rename the column names and save
+write_sheet(wb, "Method_Comparison", method_comparison<-rename_burden(method_comparison))
+
+# 15.4 KHIS triangulation results
+mtd0_est<-mtd0_est|>
+  dplyr::select( everything()) |>
+  crossing(intervention) |>   # This creates the cross product
+  arrange(`Intervention No`) |>
+  dplyr::select(`Intervention No`, intervention_name, everything())
+write_sheet(wb, "KHIS_Triangulation", mtd0_est0<-rename_burden(mtd0_est))
+
+## Subset for the Maternal__complications 
+mtd0_est1<-mtd0_est|>
+  filter(!is.na(group_icd_category))
+write_sheet(wb, "KHIS_Triangulation_data", mtd0_est<-rename_burden(mtd0_est))
+# 15.5 Metadata
+metadata <- tibble(
+  Parameter = c(
+    "Disease",
+    "ICD-11 Code",
+    "Disability Weight",
+    "DW Source",
+    "Relative Risk (RR)",
+    "RR Source",
+    "Time Period",
+    "Data Source",
+    "Methods Applied",
+    "YLD Formula",
+    "YLL Formula",
+    "DALYs Formula",
+    "CI Method",
+    "PAF Method",
+    "Standardization",
+    "KHIS Data Used",
+    "Date Generated",
+    "R Version",
+    "Platform"
+  ),
+  Value = c(
+    DISEASE_CONFIG$label,
+    DISEASE_CONFIG$icd11,
+    as.character(0.0051),
+    0.0051,
+    as.character(DISEASE_CONFIG$rr),
+    DISEASE_CONFIG$rr_source,
+    paste(DISEASE_CONFIG$year_start, "-", DISEASE_CONFIG$year_end),
+    "DHIS2 M&M Tracker + KHIS Aggregate",
+    paste(DISEASE_CONFIG$methods, collapse = ", "),
+    "Prevalence (per 100,000) × Disability Weight",
+    "Deaths × Remaining Life Expectancy (KNBS)",
+    "YLL + YLD",
+    "Exact Mid-P Poisson (95% CI)",
+    "Levin's Formula: P(RR-1)/[P(RR-1)+1]",
+    "Direct Age-Standardization (pop_lookup reference)",
+    "Yes - MOH 705 A & B Outpatient summaries",
+    format(Sys.Date(), "%d %B %Y"),
+    as.character(getRversion()),
+    ifelse(.Platform$OS.type == "windows", "Windows", "Unix/Linux")
+  )
+)
+
+write_sheet(wb, "Metadata", metadata)
+
+# 15.6 Save workbook === mandatory to save
+
+
+saveWorkbook(wb, file = OUTPUT_FILE, overwrite = TRUE)
+
+cat("\n✅ Excel file saved:\n  ", normalizePath(OUTPUT_FILE))
+
+# -----------------------------------------------------------------------------
+# 16. CONSOLE OUTPUT SUMMARY
+# -----------------------------------------------------------------------------
+
+cat("\n", rep("=", 100), "\n", sep = "")
+cat("Maternal__complications - BURDEN OF DISEASE - FINAL SUMMARY\n")
+cat(rep("=", 100), "\n\n", sep = "")
+
+# Key findings
+cat("📊 KEY FINDINGS:\n")
+cat("  Disease:", DISEASE_CONFIG$label, "\n")
+cat("  ICD-11:", DISEASE_CONFIG$icd11, "\n")
+cat("  Disability Weight:", 0.0051, "\n")
+cat("  Total Records:", nrow(summary_Maternal__complication), "\n")
+cat("  Total Population:", fmt_n(total_population), "\n")
+cat("  Time Period:", DISEASE_CONFIG$year_start, "-", DISEASE_CONFIG$year_end, "\n\n")
+
+# Annual averages
+annual_avg <- annual_totals %>%
+  summarise(
+    avg_cases = mean(cases_unadjusted, na.rm = TRUE),
+    avg_deaths = mean(deaths_unadjusted, na.rm = TRUE),
+    avg_dalys = mean(dalys_unadjusted, na.rm = TRUE)
+  )
+
+cat("📈 ANNUAL AVERAGES (", DISEASE_CONFIG$year_start, "-", DISEASE_CONFIG$year_end, "):\n", sep = "")
+cat("  Avg Cases/Year:", fmt_n(round(annual_avg$avg_cases)), "\n")
+cat("  Avg Deaths/Year:", fmt_n(round(annual_avg$avg_deaths)), "\n")
+cat("  Avg DALYs/Year:", fmt_n(round(annual_avg$avg_dalys)), "\n\n")
+
+# Method comparison
+cat("📊 METHOD COMPARISON (DALYs - Latest Year):\n")
+method_comparison %>%
+  filter(Year == max(Year)) %>%
+  pivot_longer(cols = starts_with("DALYs_Method"), 
+               names_to = "Method", 
+               values_to = "DALYs") %>%
+  mutate(Method = str_replace(Method, "DALYs_", "")) %>%
+  arrange(desc(DALYs)) %>%
+  mutate(Rank = row_number()) %>%
+  print()
+
+# KHIS triangulation summary
+cat("\n📊 KHIS TRIANGULATION SUMMARY:\n")
+mtd0_est1 %>%
+  group_by(Year) %>%
+  summarise(
+    KHIS_Total = sum(unique(KHIS_Aggregate), na.rm = TRUE),
+    Tracker_Total = sum(KHIS_Tracker, na.rm = TRUE),
+    Ratio = round(KHIS_Total / Tracker_Total, 2),
+    .groups = "drop"
+  ) %>%
+  print()
+
+cat("\n📁 OUTPUT FILES:\n")
+cat("  ", normalizePath(OUTPUT_FILE), "\n\n")
+cat("  Excel Sheets:\n")
+cat("    ✓ Maternal__complications_Complete - Full dataset\n")
+cat("    ✓ National_Summary - National stratified results\n")
+cat("    ✓ Annual_Totals - Yearly summary\n")
+cat("    ✓ Summary_by_Method - Methods comparison with CI\n")
+cat("    ✓ ASR_Summary - Age-standardized rates\n")
+cat("    ✓ County_Summary - County-level results\n")
+cat("    ✓ Method_Comparison - Yearly method comparison\n")
+cat("    ✓ KHIS_Triangulation - KHIS aggregate comparison\n")
+cat("    ✓ Metadata - Analysis documentation\n")
+
+cat("\n", rep("=", 100), "\n", sep = "")
+cat("✅ ANALYSIS COMPLETE - ", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+cat(rep("=", 100), "\n", sep = "")
+
+# -----------------------------------------------------------------------------
+# 17. OPTIONAL: INTERACTIVE VIEW
+# -----------------------------------------------------------------------------
+
+if (interactive()) {
+  cat("\n🔍 Interactive view available:\n")
+  View(Maternal__complications_complete)
+  View(national_summary)
+  View(summary_by_method)
+  View(county_summary)
+  View(mtd0_est)
+}
+
+# -----------------------------------------------------------------------------
+# 18. SAVE R ENVIRONMENT (Optional)
+# -----------------------------------------------------------------------------
+
+# Uncomment to save workspace
+# save.image(file.path(OUTPUT_CONFIG$dir, 
+#                      paste0("Maternal__complications_Workspace_", OUTPUT_CONFIG$date_stamp, ".RData")))
+
+# -----------------------------------------------------------------------------
+# 16. SAVE R ENVIRONMENT (Optional)
+# -----------------------------------------------------------------------------
+
+# Uncomment to save workspace
+# save.image(file.path(OUTPUT_CONFIG$dir, 
+#                      paste0("Maternal__complications_Workspace_", OUTPUT_CONFIG$date_stamp, ".RData")))
+
+# =============================================================================
+# END OF ANALYSIS
+# =============================================================================

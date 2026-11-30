@@ -1,0 +1,44 @@
+---
+title: "Maternal Healthcare Package — Population Estimation Summary"
+subtitle: "CEMA · Kenya Burden of Disease Estimation"
+output:
+  word_document:
+    reference_docx: reference-doc.docx
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+## Overview
+
+The Maternal Healthcare package covers nine interventions spanning preterm-neonate care, high-risk antenatal follow-up, delivery tariffs, maternal complication management, preconception care, and post-abortion care. All nine interventions are estimated using Method 0 (KHIS Aggregate triangulation): a condition's share of DHIS2 M&M Tracker cases is applied to an independent KHIS Aggregate population denominator, most often First ANC client volume (MOH 711), for women of reproductive age (15–49 years), 2022–2025.
+
+## Interventions and Estimated Target Population
+
+| Intervention | Estimated population |
+|---|---|
+| Caffeine Citrate – Daily Charge for Preterm Babies | 308 |
+| Surfactant Therapy (One-Off Charge) for Preterm Infants | 78,035 |
+| High-Risk Antenatal Mothers – Level 6 Facilities Package | 299,735 |
+| Anti-D Serum and Blood Thinner for Expectant Women | 4,700 |
+| Maternity – Delivery Tariffs (Level 6) | 229,038 |
+| Preconception Care Package | 281,977 |
+| Delivery Tariff Revision & Unbundling of Labour Monitoring | 126,643 |
+| Maternal Complication Management (Transfusion, PPH, Pre-eclampsia/Eclampsia, Sepsis) | 275,676 |
+| Post-Abortion Care (PAC) – Medical and Surgical | 2,800,260 |
+
+## Limitations
+
+- **Method 0 can substantially inflate rare, well-flagged conditions.** This was investigated directly during this review using the High-Risk Antenatal Mothers package as a test case. Method 0 scales a condition's share of an *already-flagged high-risk subset* of tracker records — not the general antenatal population — against the full national antenatal-care volume. Tested on one sub-condition (sickle cell disease), the modelled figure came to 197,504, a roughly 75-fold inflation over the 2,548 raw tracker-reported cases for the same years. The High-Risk Antenatal Mothers total (299,735, summed across fifteen sub-conditions) should accordingly be read as an upper-bound, order-of-magnitude figure pending the same correction being applied across all fifteen sub-conditions, and this caveat likely extends to other Method 0 figures in this package that have not yet been individually re-tested against their raw tracker counts.
+- **First ANC coverage, the population denominator for most of this package, is partial and declining.** National First ANC client volume divided by estimated pregnant women ran 42.6% in 2022, falling to 37.6% in 2025. Every figure anchored to First ANC volume is therefore a floor on true population, not a full-coverage estimate, and the gap has widened year over year.
+- The Post-Abortion Care estimate (2,800,260, the largest single figure in this package) is driven almost entirely by an external study's 2.08-fold scaling multiplier (APHRC, applied to a national induced-abortion rate of 57.3 per 1,000 women of reproductive age in 2023) rather than routine system data; the tracker-only baseline before that multiplier is roughly half this figure.
+- Maternal complications (postpartum haemorrhage, pre-eclampsia) are estimated separately in three different interventions within this package — Delivery Tariff Revision, Maternal Complication Management, and High-Risk Antenatal Mothers — using overlapping tracker records; summing figures across these three interventions would double-count the same women and is not recommended.
+- The Maternity Delivery Tariffs and Delivery Tariff Revision estimates rely on delivery-mode and referral-share proportions computed from single aggregate indicators (e.g., MOH 711 Maternity Referrals From Other Health Facility) rather than individual-level linkage between a woman's referral and her eventual delivery outcome.
+
+## Delimitations
+
+- This package is delimited to women of reproductive age (15–49 years) captured at an antenatal, delivery, or postpartum encounter; it does not model maternal-adjacent conditions in women outside this age band or outside a captured facility encounter.
+- Estimation is delimited to conditions with a discrete ICD-11 diagnosis code trackable in the DHIS2 M&M Tracker. Non-codeable risk factors named in the broader high-risk-antenatal condition list — maternal age, BMI, parity, obstetric history items such as previous caesarean section or previous postpartum haemorrhage — are excluded from these figures by design, since no ICD-11 diagnosis code exists to capture a *history of* or a *demographic* risk factor as distinct from a current diagnosis.
+- The Maternity Delivery Tariffs and part of the High-Risk Antenatal Mothers estimation are delimited to Level 6 (national referral) facility context specifically; they do not represent maternal service volume at Level 2–5 facilities, which are estimated separately or not at all in this package.
+- The time horizon for all nine interventions is delimited to 2022–2025 tracker and aggregate data; the package does not incorporate more recent partial-year 2026 data or project forward.

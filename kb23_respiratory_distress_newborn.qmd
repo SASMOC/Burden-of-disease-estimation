@@ -1,0 +1,123 @@
+---
+title: "Burden of Disease — Respiratory Distress of Newborn (ICD-11: KB23)"
+subtitle: "Kenya, 2022–2025 · DHIS2 M&M Tracker + KHIS Aggregate triangulation"
+author: "Burden-of-Disease Estimation Pipeline"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+format:
+  html: { toc: true, theme: cosso, embed-resources: true }
+  pdf:  { documentclass: article, geometry: margin=1in, fontsize: 11pt }
+  docx: { toc: true }
+execute:
+  echo: false
+  warning: false
+  message: false
+params:
+  intervention_id: "INTERV-2026-03-23-0004"
+  disease: "Respiratory distress of newborn"
+  icd11: "KB23"
+  rr_mortality: 3.2
+  rr_source: "GBD 2019"
+  years: [2022, 2023, 2024, 2025]
+editor: 
+  markdown: 
+    wrap: 72
+---
+
+## 1. Aim & scope
+
+This analysis estimates the national and sub-national burden of
+**respiratory distress of newborn (ICD-11: KB23)** in Kenya over
+`r min(params$years)`–`r max(params$years)`, restricted to children aged
+**\< 3 months**. It combines facility-level morbidity/mortality records
+from the DHIS2 **Maternal & Mortality (M&M) Tracker** with county-level
+aggregate denominators from the KHIS **MOH 711 Pre-term babies**
+summary, applying six case-estimation methods to address
+under-reporting. The relative risk for mortality (RR =
+`r params$rr_mortality`, GBD 2019) is applied to compute a Levin-style
+population attributable fraction (PAF).
+
+## 2. Data inputs
+
+| Source | Records used | Role |
+|----|----|----|
+| DHIS2 M&M Tracker (facility-level) | KB23 + KA21.4 records, age \< 3 mo | Numerator — cases & deaths |
+| KHIS MOH 711 Pre-term aggregate | County-year totals + reporting rate | Denominator & triangulation |
+| KHIS MOH 718 reporting rate | County-year reporting completeness | Method 5 weighting |
+| Facility master (KEPH levels) | `keph_level_name`, Level 4–6 flags | Methods 1 / 1b / 3 |
+| KNBS life-expectancy table | Age 0–1 projection by county × sex × year | YLL computation |
+
+*Preterm cases (KA21.4) are pooled with KB23 because respiratory
+distress is the dominant clinical pathway.*
+
+## 3. Case-estimation methods
+
+Each tracker record is up-weighted by a facility/county-level factor to
+recover true caseload:
+
+-   **M1 — Facility weighting**: cases ÷ facility-reporting weight per
+    county × KEPH level.
+-   **M2 — Catchment population weighting**: cases ÷
+    catchment-population share.
+-   **M3 — Bed-capacity weighting**: cases ÷ bed-capacity share per
+    county.
+-   **M1b — Level 4–6 reporting rate**: cases ÷ high-level-facility
+    reporting weight.
+-   **M5 — MOH 718 reporting rate**: cases ÷ KHIS reporting rate.
+-   **M0 — KHIS aggregate (reference)**: tracker proportions ×
+    KHIS-adjusted pre-term denominator.
+-   **Unadjusted**: raw tracker counts (lower bound).
+
+## 4. Burden metrics
+
+For every method × county × year × sex × age stratum:
+
+-   **Prevalence** = cases ÷ preterm population × 10⁵
+-   **YLD** = prevalence × disability weight (0.408 — see note)
+-   **Deaths / mortality rate** = deaths ÷ preterm population × 10⁵
+-   **YLL** = deaths × remaining life expectancy (KNBS, age 0–1
+    projection)
+-   **DALYs** = YLD + YLL; **DALY rate** per 100,000
+-   **CFR** = deaths ÷ (cases + deaths)
+-   **PAF** = p·(RR−1) / \[p·(RR−1) + 1\], with RR =
+    `r params$rr_mortality`
+-   **95% CIs** via exact mid-P Poisson; **ASR** by direct
+    age-standardisation.
+
+## 5. Outputs
+
+A single dated Excel workbook
+(`KB23_Respiratory_Distress_Newborn_YYYYMMDD.xlsx`) with the tabbed
+layers: complete stratified dataset, national summary, annual totals,
+method comparison with CIs, age-standardised rates, county ranking, KHIS
+triangulation (all preterm + KB23-only), and a metadata sheet tagged
+with **`r params$intervention_id`**.
+
+## 6. Methodological notes & caveats
+
+1.  **Disability-weight inconsistency in source script.** The header
+    declares DW = 0.197 (GBD 2019) and `DISEASE_CONFIG$dw` is set to
+    0.197, but the YLD calculation in sections 8–10 hard-codes
+    **0.408**. Harmonise to a single GBD 2019 value before publication.
+2.  **Denominator is the pre-term population**, not all live births —
+    prevalence rates are conditional on pre-term survival to reporting;
+    absolute case estimates remain valid.
+3.  **RR = 3.2 for mortality** is applied at the population level via
+    Levin PAF, not as an adjusted rate ratio within the data.
+4.  Tracker reporting mode "Mortality / Bid / Unknown" is collapsed to
+    "Mortality" for YLL.
+5.  Multiple methods are reported side-by-side to bracket true burden —
+    the **method comparison sheet** should be cited when choosing a
+    headline figure.
+6.  Coverage is the DHIS2 Tracker only; KHIS aggregate is used as the
+    triangulation reference, not a primary numerator.
+
+## 7. Reproducibility
+
+Single R script (`kb23_respiratory_distress_newborn.R`) sourcing two
+upstream pipelines (`master_cleaning.R`, `master_aki_ckd.R`).
+Deterministic given the same DHIS2 export and weightings table. Platform
+recorded in the metadata sheet (R version, OS).
+
+------------------------------------------------------------------------
+
+*Intervention reference: `r params$intervention_id`*
