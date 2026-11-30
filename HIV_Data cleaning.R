@@ -1,4 +1,4 @@
-setwd("/Documents/HIV_Analysis")
+project_dir <- getwd(); setwd("~/HIV_data/HIV_data")
 library(tidyverse)
 library(lubridate)
 library(scales)
@@ -443,7 +443,9 @@ ggsave("exit_status_distribution.png", width = 25, height = 8, dpi = 300)
 missing<- merged_data_clean|>
   filter(is.na(DateConfirmedHIVPositive_Clean))
 
-pop_data<- read_csv("~/Downloads/Folder_C/Population per county,sex,age group.csv")
+BOD_PROJECT_DIR <- project_dir
+pop_data <- readRDS(file.path(BOD_PROJECT_DIR, "population data.rds")) |>
+  mutate(gender = str_to_title(gender))
 
 pop_2025 <- pop_data |>
   filter(year== 2025) |>
@@ -452,7 +454,7 @@ pop_2025 <- pop_data |>
     total_pop = sum(population)
   )
 
-kenya_shapefile<- read_sf("~/Downloads/Folder_C/Kenya/gadm41_KEN_1.shp")
+kenya_shapefile<- read_sf(file.path(BOD_PROJECT_DIR, "kenya_shape_files/gadm41_KEN_1.shp"))
 
 
 # ============================================
@@ -531,13 +533,6 @@ plhiv_by_county <- plhiv_2025_data %>%
   group_by(County, YearDiagnosis) %>%
   summarise(PLHIV = n()) %>%
   arrange(desc(PLHIV))
-prev_county<- plhiv_by_county |>
-  left_join(pop_2025_county, by= c("County"= "county")) |>
-  mutate(prev= round(PLHIV/total_pop *100,2),
-         County= case_when(
-           County == "Elgeyo Marakwet" ~ "Elgeyo-Marakwet",
-           TRUE ~ County
-         ))
 pop_2025_county <- pop_data |>
   filter(year== 2025) |>
   mutate(county= case_when(
@@ -551,8 +546,15 @@ pop_2025_county <- pop_data |>
   summarise(
     total_pop = sum(population)
   )
+prev_county<- plhiv_by_county |>
+  left_join(pop_2025_county, by= c("County"= "county")) |>
+  mutate(prev= round(PLHIV/total_pop *100,2),
+         County= case_when(
+           County == "Elgeyo Marakwet" ~ "Elgeyo-Marakwet",
+           TRUE ~ County
+         ))
 prev_data<- kenya_shapefile|>
-  left_join(prev_county, by= c("NAME_1"= "County")) 
+  left_join(prev_county, by= c("NAME_1"= "County"))
 
 kenya_outline <- kenya_shapefile %>%
   mutate(geometry = st_union(geometry))
@@ -1099,7 +1101,7 @@ deaths_by_year <- merged_data_clean %>%
   filter(IsDead == TRUE, !is.na(YearExit)) %>%
   group_by(YearExit) %>%
   summarise(
-    Deaths = n(),
+    Deaths = n_distinct(UniqueID),  # unique patients, not records
     .groups = 'drop'
   )
 
@@ -1130,22 +1132,23 @@ p_yearly <- ggplot(yearly_summary, aes(x = YearDiagnosis)) +
     name = "New Cases",
     sec.axis = sec_axis(~./10, name = "Deaths")
   ) +
-  scale_fill_manual(values = c("New Cases" = "steelblue")) +
-  scale_color_manual(values = c("Deaths" = "darkred")) +
+  scale_fill_manual(values = c("New Cases" = "#27aae1")) +
+  scale_color_manual(values = c("Deaths" = "#fe7501")) +
   labs(title = "HIV New Cases and Deaths in Kenya by Year (1980- 2025)",
-       subtitle = "Total cases: 2,655,895 | Total Deaths: 193,019",
+       subtitle = paste0("Unique patients - Total cases: ", format(sum(yearly_summary$New_Cases), big.mark = ","),
+                         " | Total deaths: ", format(sum(yearly_summary$Deaths), big.mark = ",")),
        x = "Year") +
   theme_minimal() +
   theme(legend.position = "bottom",
         legend.title = element_blank(),
-        axis.title.y.left = element_text(size = 16, colour = "steelblue"),
-        axis.title.y.right = element_text(size = 16, colour = "darkred"),
-        axis.text.y.left = element_text(size = 16, colour = "steelblue"),
-        axis.text.y.right = element_text(size = 16, colour = "darkred"),
+        axis.title.y.left = element_text(size = 16, colour = "#27aae1"),
+        axis.title.y.right = element_text(size = 16, colour = "#fe7501"),
+        axis.text.y.left = element_text(size = 16, colour = "#27aae1"),
+        axis.text.y.right = element_text(size = 16, colour = "#fe7501"),
         plot.title = element_text(size = 18, face = "bold", hjust = 0.5))
 
 print(p_yearly)
-ggsave("yearly_cases_deaths.png", width = 12, height = 7)
+ggsave("HIV_data/yearly_cases_deaths.png", p_yearly, width = 12, height = 7)
 
 # 3.4 Incidence Rate Trend
 incidence_trend <- ggplot(cases_by_year, aes(x = YearDiagnosis, y = New_Cases)) +
@@ -1193,9 +1196,9 @@ sum(cases_by_county$Total_Deaths)
 write.csv(cases_by_county, "county_hiv_burden.csv", row.names = FALSE)
 
 # 4.2 Top 20 Counties Visualization
-counties <- head(cases_by_county)
+top_20_counties <- head(cases_by_county, 20)
 
-p_counties <- ggplot(counties, aes(x = reorder(County, Total_Cases), y = Total_Cases)) +
+p_counties <- ggplot(top_20_counties, aes(x = reorder(County, Total_Cases), y = Total_Cases)) +
   geom_bar(stat = "identity", fill = "steelblue", alpha = 0.8) +
   geom_text(aes(label = comma(Total_Cases)), hjust = -0.1, size = 3) +
   coord_flip() +
@@ -1322,6 +1325,7 @@ deaths_ihme <- tibble(
 
 
 deaths_comparison<- deaths_by_year |>
+  rename(Deaths_ProgramData = Deaths) |>
   left_join(deaths_nsdcc, by= c("YearExit"= "year"))|>
   left_join(deaths_ihme, by= c("YearExit"="year")) |>
   filter(YearExit %in% c(2013, 2015, 2017, 2019, 2020, 2021, 2022, 2023))
@@ -1362,7 +1366,7 @@ ggplot(deaths_long, aes(x = factor(YearExit), y = Deaths, fill = Source)) +
         plot.title = element_text(size= 16, hjust = 0.5, face = "bold"))
 
 deaths_by_year2<- deaths_by_year2|>
-  rename(d_pdata= Deaths)
+  rename(Deaths_ProgramData= Deaths)
 
 deaths_comparison2<- deaths_by_year2 |>
   left_join(deaths_nsdcc, by= c("YearExit"= "year"))|>

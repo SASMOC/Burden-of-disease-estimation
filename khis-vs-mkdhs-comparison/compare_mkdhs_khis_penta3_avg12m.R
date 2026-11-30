@@ -2,7 +2,6 @@
 # Mini KDHS 2025-26 vs KHIS: pentavalent 3 (DPT-HepB-Hib 3) coverage
 # Children aged 12-23 months, national and county level
 #
-# Same approach as the KDHS 2022 vs KHIS manuscript. Run interactively in RStudio.
 # =============================================================================
 
 # =============================================================================
@@ -50,7 +49,7 @@ library(ggplot2)
 library(sf)
 library(openxlsx)
 
-setwd("~/Library/Mobile Documents/com~apple~CloudDocs/Burden-of-disease-estimation_cema/khis-vs-mkdhs-comparison")
+setwd("khis-vs-mkdhs-comparison")
 invisible(Sys.setlocale("LC_ALL", "en_US.UTF-8"))
 
 khis_file  <- "pnt3-coverage.xls"                                  # monthly county Penta3 coverage
@@ -67,7 +66,7 @@ band_colors <- c("<5%" = "#fdc08a", "5-10%" = colors_cema[["orange"]], "10+%" = 
 # make county names comparable between KHIS, the survey report and the shapefile
 clean_name <- function(x) gsub("county|city|[^a-z]", "", tolower(x))
 
-# ---- 1. Helper: two-proportion z-test ---------------------------------------
+# ---- 1. two-proportion z-test ---------------------------------------
 # x = number vaccinated, n = number of children; 1 = KDHS, 2 = KHIS
 prop_test_results <- function(x1, n1, x2, n2) {
   t <- suppressWarnings(prop.test(c(x1, x2), c(n1, n2)))   # warning only flags small expected counts

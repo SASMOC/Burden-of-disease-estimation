@@ -23,7 +23,13 @@ my_colors <- c(
 )
 
 ## HIV raw data from the KHIS aggregate individuals on ART
-hiv_data_set<-data.table::fread("~/Library/CloudStorage/OneDrive-Personal/BoD/easyTransfer-S2DSMnkO/PLWHIV-data.csv")
+hiv_data_seta<-read_csv("Proportion_PLHIV.csv")|>janitor::clean_names()
+
+
+hiv_data_set<-fread("PLWHIV-data.csv")|>janitor::clean_names()
+  
+
+
 
 hiv_data_set1<-hiv_data_set|>
   separate(period, into=c("year","month"), sep=4)|>
@@ -68,7 +74,7 @@ hiv_data_set1<-hiv_data_set|>
 ## Subsetting the data to get the county, subcounty, ward, facility, year, month, revision, gender, age, value
 
 data_hiv <- hiv_data_set1 |>
-  select(county, subcounty, ward, mflcode,facility, year, month,quarter_yr, revision, gender, age_category, value)|>
+ dplyr:: select(county, subcounty, ward, mflcode,facility, year, month,quarter_yr, revision, gender, age_category, value)|>
   filter(
     quarter_yr!="mflcode"
   )
@@ -153,7 +159,7 @@ dda <- dda |>
     )
   ) |>
   ungroup() |>
-  select(-group_mean, -group_sd, -group_Q1, -group_Q3, -group_IQR)
+ dplyr:: select(-group_mean, -group_sd, -group_Q1, -group_Q3, -group_IQR)
 
 dda_hiv<-dda|>
   mutate(
@@ -386,7 +392,7 @@ read_and_combine_xls <- function(folder_path) {
 # Usage
 # ─────────────────────────────────────────────────────────────────
 
-new_art <- read_and_combine_xls("~/Library/CloudStorage/OneDrive-Personal/BoD/")
+# new_art <- read_and_combine_xls("~/Library/CloudStorage/OneDrive-Personal/BoD/")
 
 glimpse(new_art)
 
