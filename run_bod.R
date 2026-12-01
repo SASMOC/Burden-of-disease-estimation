@@ -41,12 +41,16 @@ SOURCES <- c(
   "HIV programme"              = "HIV_data/county_hiv_burden.csv",
   "KNBS deaths by cause"       = "Causes of death in kenya.csv",
   "KNBS completeness"          = "Cache/knbs_county_completeness_2024.rds",
+  "Vital statistics deaths"    = "deaths_crvs.rds",
+  "IHME GBD estimates"         = "merged_gbd_data.csv",
+  "IHME GBD cancers"           = "IHME_GBD_cancer_deaths_Kenya_2021.xlsx",
   "KNBS cause map"             = "config/knbs_cause_map.csv",
   "KDHS 2022 covariates"       = "SAE/Kenya_Admin_1_cov_template.csv",
   "mini-KDHS 2025-26"          = "khis-vs-mkdhs-comparison/MKDHS_2025-26_appendixB_all_indicators.csv",
   "Facility weights"          = "Data for analysis HBTAP/Burden of Disease Analysis - facilityweights.csv",
   "MOH 718 reporting rate"    = "MOH 718 reporting rate.csv",
   "National life expectancy"  = "config/life_expectancy_national.csv",
+  "KNBS projected population" = "config/knbs_population_projection.csv",
   "2019 census"               = "config/census2019_county_age_sex.csv",
   "Disability weights"         = "config/disability_weights.csv",
   "GBD crosswalk"              = "config/gbd2023_causes.csv",
@@ -67,7 +71,7 @@ new_files <- inbox[!paste(basename(inbox), inbox_sig) %in% paste(names(man$files
 
 src_sig <- setNames(sig(SOURCES), names(SOURCES))
 changed <- names(SOURCES)[is.na(man$sources[names(SOURCES)]) | man$sources[names(SOURCES)] != src_sig]
-code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
+code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
 code_sig <- setNames(sig(code_files), code_files)
 code_changed <- !identical(code_sig, man$code)
 
@@ -126,6 +130,7 @@ if (!BOD_FORCE && !length(new_files) && !length(changed) && !code_changed && fil
                code = setNames(sig(code_files), code_files), run = Sys.time()), MANIFEST)
   cat("Update complete. All-condition tables:\n",
       " Outputs/bod_condition_national_all_metrics.csv\n",
-      " Outputs/bod_condition_county_all_metrics.parquet\n")
+      " Outputs/bod_condition_county_all_metrics.parquet\n",
+      " Outputs/bod_detail_county_year_age_sex.parquet  (confidential: small cells)\n")
 }
 }, finally = unlink(LOCK))        # release the lock even if the run fails

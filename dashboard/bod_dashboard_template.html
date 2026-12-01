@@ -11,7 +11,7 @@
   --accent:#084887; --accent-ink:#ffffff; --shadow:0 1px 2px rgba(8,72,135,.06),0 6px 18px rgba(8,72,135,.07);
   --seq0:#e8f5fc; --seq1:#084887;
   --m-Unadjusted:#8693a1; --m-M1_Facility:#27aae1; --m-M2_Catchment:#fe7501; --m-M3_BedCapacity:#497048;
-  --m-M1b_Level4_6:#efca08; --m-M5_MOH718:#006d77; --m-Bayesian:#084887; --m-Consensus:#14212e;
+  --m-M1b_Level4_6:#efca08; --m-M5_MOH718:#006d77; --m-Bayesian:#084887; --m-Consensus:#14212e; --m-Triangulated:#b0176d; --m-IHME:#7b8794;
 }
 :root[data-theme="dark"]{
   --bg:#0c1520; --surface:#14212f; --surface2:#1a2b3d; --ink:#e8eef5; --ink2:#a9b8c8; --muted:#7f90a3; --line:#27394d;
@@ -27,68 +27,68 @@
   }
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
 header{background:linear-gradient(120deg,#084887 0%,#0a5ea8 55%,#27aae1 120%);color:#fff;padding:18px 20px 14px}
 header .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;max-width:1500px;margin:0 auto}
-h1{font-size:22px;margin:0;letter-spacing:.2px} h1 small{display:block;font-weight:400;font-size:12.5px;opacity:.85;margin-top:2px}
+h1{font-size:25px;margin:0;letter-spacing:.2px} h1 small{display:block;font-weight:400;font-size:16px;opacity:.85;margin-top:2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);padding:4px 10px;border-radius:999px;font-size:12px;white-space:nowrap}
+.chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);padding:4px 10px;border-radius:999px;font-size:15px;white-space:nowrap}
 .btn{cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;border-radius:8px;font:inherit}
 .btn:hover{border-color:var(--accent)} header .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
 .controls{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px}
 .controls .in{max-width:1500px;margin:0 auto;display:grid;grid-template-columns:1.6fr 1.8fr 1fr 1.1fr 1fr;gap:10px}
 @media(max-width:1000px){.controls .in{grid-template-columns:1fr 1fr}} @media(max-width:560px){.controls .in{grid-template-columns:1fr}}
-label.f{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px;position:relative}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:15px;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px;position:relative}
 select,input[type=text]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;text-transform:none;letter-spacing:0}
 select:focus,input:focus{outline:2px solid var(--blue);outline-offset:1px}
 #causeList,#condList{position:absolute;top:100%;left:0;right:0;max-height:380px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);z-index:30;display:none;text-transform:none;letter-spacing:0}
-#causeList div,#condList div{padding:6px 10px;cursor:pointer;display:flex;gap:8px;align-items:baseline;font-size:13px;color:var(--ink)}
-#causeList div:hover,#causeList div.on,#condList div:hover{background:var(--surface2)} #causeList .lv{font-size:10px;color:var(--muted);min-width:24px}
+#causeList div,#condList div{padding:6px 10px;cursor:pointer;display:flex;gap:8px;align-items:baseline;font-size:17px;color:var(--ink)}
+#causeList div:hover,#causeList div.on,#condList div:hover{background:var(--surface2)} #causeList .lv{font-size:13.5px;color:var(--muted);min-width:24px}
 nav.tabs{max-width:1500px;margin:12px auto 0;padding:0 20px;display:flex;gap:6px;flex-wrap:wrap}
 nav.tabs button{cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink2);padding:8px 14px;border-radius:999px;font:inherit}
 nav.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 main{max-width:1500px;margin:0 auto;padding:14px 20px 40px}
-.crumb{color:var(--ink2);font-size:12.5px;margin:2px 0 10px}
+.crumb{color:var(--ink2);font-size:16px;margin:2px 0 10px}
 .crumb b{color:var(--ink)}
 .grid{display:grid;gap:14px} .g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g21{grid-template-columns:2fr 1fr} .g12{grid-template-columns:1fr 1.6fr}
 @media(max-width:1000px){.g2,.g3,.g21,.g12{grid-template-columns:1fr}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px;min-width:0}
-.card h3{margin:0 0 2px;font-size:14.5px} .card .sub{color:var(--muted);font-size:12px;margin-bottom:8px}
+.card h3{margin:0 0 2px;font-size:17px} .card .sub{color:var(--muted);font-size:15px;margin-bottom:8px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);border-top:3px solid var(--blue)}
 .kpi:nth-child(2){border-top-color:var(--orange)} .kpi:nth-child(3){border-top-color:var(--navy)} .kpi:nth-child(4){border-top-color:var(--teal)} .kpi:nth-child(5){border-top-color:var(--green)}
-.kpi .l{font-size:11.5px;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px} .kpi .v{font-size:26px;font-weight:700;margin:2px 0} .kpi .r{font-size:12px;color:var(--muted)}
+.kpi .l{font-size:15px;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px} .kpi .v{font-size:30px;font-weight:700;margin:2px 0} .kpi .r{font-size:15px;color:var(--muted)}
 .plot{width:100%;min-height:340px} .plot.tall{min-height:520px}
-table.t{border-collapse:collapse;width:100%;font-size:12.5px} table.t th,table.t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.t{border-collapse:collapse;width:100%;font-size:16px} table.t th,table.t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 table.t th:first-child,table.t td:first-child{text-align:left;white-space:normal} table.t th{position:sticky;top:0;background:var(--surface);cursor:pointer;color:var(--ink2);font-weight:600}
 table.t tr:hover td{background:var(--surface2)} .scroll{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:10px}
-.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;background:var(--surface2);color:var(--ink2);border:1px solid var(--line)}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:15px;background:var(--surface2);color:var(--ink2);border:1px solid var(--line)}
 .tag.warn{background:#fff3e0;color:#8a4a00;border-color:#ffd9a3} :root[data-theme="dark"] .tag.warn{background:#3b2a12;color:#ffc37a;border-color:#6b4a1a}
-.note{font-size:12px;color:var(--muted);margin-top:6px}
-.hero{background:linear-gradient(120deg,#084887,#27aae1);color:#fff;border-radius:14px;padding:20px 24px;margin-bottom:14px}.hero .ht{font-size:12px;text-transform:uppercase;letter-spacing:.8px;opacity:.85}.hero .hh{font-size:23px;font-weight:700;line-height:1.3;margin:6px 0;max-width:1000px}.hero .hs{font-size:13px;opacity:.92}.hero a{color:#fff;font-weight:700}
+.note{font-size:15px;color:var(--muted);margin-top:6px}
+.hero{background:linear-gradient(120deg,#084887,#27aae1);color:#fff;border-radius:14px;padding:20px 24px;margin-bottom:14px}.hero .ht{font-size:15px;text-transform:uppercase;letter-spacing:.8px;opacity:.85}.hero .hh{font-size:25px;font-weight:700;line-height:1.3;margin:6px 0;max-width:1000px}.hero .hs{font-size:17px;opacity:.92}.hero a{color:#fff;font-weight:700}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-#chord{display:block;width:100%;max-width:880px;margin:0 auto;height:auto}#chord .al{font-size:11.5px;fill:var(--ink);cursor:pointer}#chord .ar{cursor:pointer}
+#chord{display:block;width:100%;max-width:880px;margin:0 auto;height:auto}#chord .al{font-size:15px;fill:var(--ink);cursor:pointer}#chord .ar{cursor:pointer}
 .flowwrap{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}@media(max-width:1000px){.flowwrap{grid-template-columns:1fr}}#flowmap{display:block;width:100%;height:auto;max-height:760px}.fr{cursor:pointer}
 .lvls{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px}@media(max-width:560px){.lvls{grid-template-columns:1fr}}
 svg.map{width:100%;height:auto;display:block;max-height:640px} svg.map path{stroke:var(--surface);stroke-width:.7;cursor:pointer;transition:opacity .12s}
 svg.map path:hover{stroke:var(--ink);stroke-width:1.6} svg.map path.sel{stroke:var(--orange);stroke-width:2.6}
-#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:8px;font-size:12px;z-index:99;display:none;max-width:260px;box-shadow:var(--shadow)}
-.legend{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink2);margin-top:6px} .legend .bar{height:10px;flex:1;border-radius:6px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:8px;font-size:15px;z-index:99;display:none;max-width:260px;box-shadow:var(--shadow)}
+.legend{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink2);margin-top:6px} .legend .bar{height:10px;flex:1;border-radius:6px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden} .seg button{border:0;background:var(--surface);color:var(--ink2);padding:5px 12px;cursor:pointer;font:inherit}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
 .tr-row{cursor:pointer} .twisty{display:inline-block;width:16px;color:var(--muted)}
-.methodchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;margin-right:10px}.methodchip i{width:10px;height:10px;border-radius:3px;display:inline-block}
-.ovh{text-align:center;padding:14px 10px 4px}.ovh h2{font-size:34px;line-height:1.15;margin:0;color:var(--accent)}.ovh p{color:var(--ink2);max-width:760px;margin:10px auto}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.st{text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}.st b{display:block;font-size:28px;color:var(--orange)}.st span{font-size:12px;color:var(--ink2)}
-.ovs{margin:26px 0 2px;font-size:19px}.ovf{text-align:center;color:var(--muted);font-size:12.5px;margin-top:24px;border-top:1px solid var(--line);padding-top:14px}.ovf a{color:var(--accent)}
+.methodchip{display:inline-flex;align-items:center;gap:6px;font-size:15px;margin-right:10px}.methodchip i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.ovh{text-align:center;padding:14px 10px 4px}.ovh h2{font-size:40px;line-height:1.15;margin:0;color:var(--accent)}.ovh p{color:var(--ink2);max-width:760px;margin:10px auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.st{text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}.st b{display:block;font-size:33px;color:var(--orange)}.st span{font-size:15px;color:var(--ink2)}
+.ovs{margin:26px 0 2px;font-size:21px}.ovf{text-align:center;color:var(--muted);font-size:16px;margin-top:24px;border-top:1px solid var(--line);padding-top:14px}.ovf a{color:var(--accent)}
 .pfbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0}.pfbar select{width:auto;min-width:200px}
-#pfsvg{display:block;width:100%;max-width:1000px;margin:0 auto;height:auto;touch-action:pan-y;user-select:none}#pfsvg text{fill:var(--ink)}#pfsvg .pft{font-size:17px;font-weight:800}#pfsvg .pfs{font-size:10.5px;fill:var(--ink2)}#pfsvg .pfk{font-size:10px;fill:var(--muted)}#pfsvg .pfa{font-size:10px}#pfsvg .pfname{font-size:34px;font-weight:800}#pfsvg .pfl{font-size:14px;fill:var(--ink2)}#pfsvg .pfbig{font-size:27px;font-weight:700}#pfsvg .pff{fill:#fe7501;font-size:24px}#pfsvg .pfm{fill:#27aae1;font-size:24px}#pfsvg .pfstrong{font-weight:700;fill:var(--ink)}#pfsvg .pfwarn{fill:#fe7501}
-.pfctl{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;margin:8px 0}.pfctl>div{display:flex;flex-direction:column;align-items:center;gap:4px}.pfctl span{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink2)}
-.pod{display:flex;gap:12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);cursor:pointer}.pod:hover{background:var(--surface2)}.pr{width:44px;height:44px;flex:none;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;line-height:1;color:#14212e}.pr small{font-size:8px;font-weight:600}.p0 .pr{background:#efca08}.p1 .pr{background:#c9d1da}.p2 .pr{background:#d99a62}.pn{flex:1;min-width:0}.pn b{display:block}.pn span{font-size:12px;color:var(--muted)}.pv{font-size:19px;font-weight:700}
-.mcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}.mcard{position:relative;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--blue);border-radius:14px;padding:12px 14px}.mcard h4{margin:0 0 4px;font-size:16px}.mcard p{font-size:12.8px;color:var(--ink2);margin:8px 0 0}.mcard .mn{position:absolute;right:12px;top:6px;font-size:26px;font-weight:800;color:var(--line)}.mcard .mv{font-size:12px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
-.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:10px}.way{display:flex;gap:12px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;font:inherit;color:var(--ink)}.way:hover{border-color:var(--accent)}.way i{font-style:normal;width:32px;height:32px;flex:none;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-weight:700}.way span{flex:1;font-size:12.5px;color:var(--ink2)}.way span b{display:block;font-size:14.5px;color:var(--ink)}.way em{font-style:normal;color:var(--accent);font-size:20px}
-@media(max-width:560px){.ovh h2{font-size:26px}.mcards,.ways{grid-template-columns:1fr}}
-#fh_d{margin-bottom:14px}#fh_d>summary{cursor:pointer;font-weight:700;color:var(--accent);padding:6px 2px}table.t tr.tr-row.on td{background:var(--surface2);box-shadow:inset 0 -2px 0 var(--orange)}.doc h4{margin:14px 0 4px} .doc p,.doc li{color:var(--ink2);max-width:980px} footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+#pfsvg{display:block;width:100%;max-width:1000px;margin:0 auto;height:auto;touch-action:pan-y;user-select:none}#pfsvg text{fill:var(--ink)}#pfsvg .pft{font-size:19px;font-weight:800}#pfsvg .pfs{font-size:12.5px;fill:var(--ink2)}#pfsvg .pfk{font-size:13.5px;fill:var(--muted)}#pfsvg .pfa{font-size:11.5px}#pfsvg .pfname{font-size:40px;font-weight:800}#pfsvg .pfl{font-size:17px;fill:var(--ink2)}#pfsvg .pfbig{font-size:30px;font-weight:700}#pfsvg .pff{fill:#fe7501;font-size:27px}#pfsvg .pfm{fill:#27aae1;font-size:27px}#pfsvg .pfstrong{font-weight:700;fill:var(--ink)}#pfsvg .pfwarn{fill:#fe7501}
+.pfctl{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;margin:8px 0}.pfctl>div{display:flex;flex-direction:column;align-items:center;gap:4px}.pfctl span{font-size:15px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink2)}
+.pod{display:flex;gap:12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);cursor:pointer}.pod:hover{background:var(--surface2)}.pr{width:44px;height:44px;flex:none;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;line-height:1;color:#14212e}.pr small{font-size:12px;font-weight:600}.p0 .pr{background:#efca08}.p1 .pr{background:#c9d1da}.p2 .pr{background:#d99a62}.pn{flex:1;min-width:0}.pn b{display:block}.pn span{font-size:15px;color:var(--muted)}.pv{font-size:21px;font-weight:700}
+.mcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}.mcard{position:relative;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--blue);border-radius:14px;padding:12px 14px}.mcard h4{margin:0 0 4px;font-size:19px}.mcard p{font-size:16px;color:var(--ink2);margin:8px 0 0}.mcard .mn{position:absolute;right:12px;top:6px;font-size:30px;font-weight:800;color:var(--line)}.mcard .mv{font-size:15px;border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:10px}.way{display:flex;gap:12px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;font:inherit;color:var(--ink)}.way:hover{border-color:var(--accent)}.way i{font-style:normal;width:32px;height:32px;flex:none;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-weight:700}.way span{flex:1;font-size:16px;color:var(--ink2)}.way span b{display:block;font-size:17px;color:var(--ink)}.way em{font-style:normal;color:var(--accent);font-size:23px}
+@media(max-width:560px){.ovh h2{font-size:30px}.mcards,.ways{grid-template-columns:1fr}}
+#fh_d{margin-bottom:14px}#fh_d>summary{cursor:pointer;font-weight:700;color:var(--accent);padding:6px 2px}table.t tr.tr-row.on td{background:var(--surface2);box-shadow:inset 0 -2px 0 var(--orange)}.doc h4{margin:14px 0 4px} .doc p,.doc li{color:var(--ink2);max-width:980px} footer{color:var(--muted);font-size:15px;text-align:center;padding:20px}
 </style>
 </head>
 <body>
@@ -180,12 +180,12 @@ function divColor(t) { // -1..1 ; negative = blue/teal (falling), positive = ora
 }
 function plotLayout(extra) {
   const ink = css("--ink2"), line = css("--line");
-  return Object.assign({paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:ink, size:12},
+  return Object.assign({paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:ink, size:15},
     margin:{l:56, r:16, t:10, b:44}, xaxis:{gridcolor:line, zerolinecolor:line}, yaxis:{gridcolor:line, zerolinecolor:line},
-    legend:{orientation:"h", y:-0.18}, hoverlabel:{font:{size:12}}}, extra || {});
+    legend:{orientation:"h", y:-0.18}, hoverlabel:{font:{size:15}}}, extra || {});
 }
 const PCFG = {displaylogo:false, responsive:true, modeBarButtonsToRemove:["lasso2d","select2d"]};
-function plot(id, data, layout) { Plotly.react(id, data, plotLayout(layout), PCFG) }
+function plot(id, data, layout) { const L = plotLayout(layout); ["xaxis", "yaxis"].forEach(k => { if (L[k]) L[k] = Object.assign({automargin:true}, L[k]) }); Plotly.react(id, data, L, PCFG) }
 const tip = $("#tip");
 function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - 270); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px" }
 function hideTip() { tip.style.display = "none" }
@@ -195,7 +195,7 @@ function initControls() {
   $("#chips").innerHTML = [
     "Updated " + MT.updated, "Window " + MT.window, MT.n_records.toLocaleString() + " records", "Latest record " + MT.last_record,
     MT.n_conditions.toLocaleString() + " ICD-11 conditions"].map(t => `<span class="chip">${t}</span>`).join("");
-  $("#method").innerHTML = METHODS.map(m => `<option value="${m}">${m.replace(/_/g, " ")}${m === "Consensus" ? " (8th method)" : ""}</option>`).join("");
+  $("#method").innerHTML = METHODS.map(m => `<option value="${m}">${m.replace(/_/g, " ")}${m === "Consensus" ? " (8th method)" : m === "Triangulated" ? " (raised to higher sources)" : ""}</option>`).join("");
   $("#method").value = st.method;
   $("#metric").innerHTML = METRICS.map(m => `<option value="${m.k}">${m.label}</option>`).join("");
   $("#county").innerHTML = `<option value="-1">All Kenya</option>` + CN.map((c, i) => `<option value="${i}">${c.name}</option>`).join("");
@@ -227,7 +227,7 @@ function initControls() {
   cl_.onmousedown = e => { const d = e.target.closest("div[data-code]"); if (!d) return; cl_.style.display = "none"; pickCond(d.dataset.code) };
   ci_.onblur = () => setTimeout(() => cl_.style.display = "none", 150);
   $("#dl").onclick = downloadView;
-  $("#foot").innerHTML = `Estimates are annual averages over ${MT.window}. Source: KHIS Tracker M&M, MOH 718, CEMA population/life-expectancy, SHA claims, KHIS aggregate, TIBU/KHIS TB, HIV programme data, KNBS CRVS deaths, KDHS 2022, mini-KDHS 2025-26. Generated ${MT.updated}.`;
+  $("#foot").innerHTML = `Estimates are annual averages over ${MT.window}. Source: KHIS Tracker M&M, MOH 718, KNBS population projections, CEMA life-expectancy, SHA claims, KHIS aggregate, TIBU/KHIS TB, HIV programme data, KNBS CRVS deaths, KDHS 2022, mini-KDHS 2025-26. Generated ${MT.updated}.`;
 }
 function setCounty(i) { st.county = i; $("#county").value = i; render() }
 
@@ -275,13 +275,29 @@ function vCause(el) {
   $("#p_top").on("plotly_click", d => setCounty(d.points[0].customdata));
   methodsDots("p_m8", n, ci);
 }
+/* IHME GBD figures for a cause, matched to the chosen metric (comparison only, never used in an estimate) */
+const IHME_FOR = {cases:[["prev","n","IHME prevalence"],["inc","n","IHME incidence"]], prev:[["prev","r","IHME prevalence"],["inc","r","IHME incidence"]],
+  deaths:[["deaths","n","IHME GBD"]], mort:[["deaths","r","IHME GBD"]], yll:[["yll","n","IHME GBD"]], yld:[["yld","n","IHME GBD"]], dalys:[["dalys","n","IHME GBD"]], dalyr:[["dalys","r","IHME GBD"]]};
+function ihmeRows(n, ci, mk) {
+  const I = D.ihme; if (!I) return [];
+  const c = I.causes[n], k = ci < 0 ? NC : ci;
+  if (c) return IHME_FOR[mk].map(([m, t, label]) => c[m] ? {label, v:c[m][t][k], lo:c[m][t === "n" ? "lo" : "rlo"][k], hi:c[m][t === "n" ? "hi" : "rhi"][k]} : {label, v:null}).filter(o => o.v != null);
+  const x = I.cancer && I.cancer[n];
+  if (x && ci < 0 && (mk === "cases" || mk === "prev")) return [{label:"IHME incidence 2023", v:mk === "cases" ? x.n : x.r, lo:mk === "cases" ? x.lo : x.rlo, hi:mk === "cases" ? x.hi : x.rhi}];
+  return [];
+}
 function methodsDots(id, n, ci) {
   const rows = METHODS.map(m => ({m, v:val(n, m, st.metric, ci)})).filter(o => o.v != null);
   const traces = rows.map(o => ({type:"bar", x:[o.v], y:[o.m.replace(/_/g, " ")], orientation:"h", marker:{color:mcol(o.m)}, showlegend:false,
     hovertemplate:o.m.replace(/_/g, " ") + "<br>%{x:,.1f}<extra></extra>"}));
+  const rate = MET[st.metric].rate;
+  traces.forEach((t, i) => Object.assign(t, {text:[fmt(rows[i].v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false}));
+  ihmeRows(n, ci, st.metric).forEach(o => traces.push({type:"bar", orientation:"h", x:[o.v], y:[o.label], showlegend:false, text:[fmt(o.v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false,
+    marker:{color:css("--m-IHME"), pattern:{shape:"/", solidity:0.25}}, error_x:{type:"data", symmetric:false, array:[Math.max(o.hi - o.v, 0)], arrayminus:[Math.max(o.v - o.lo, 0)], color:css("--ink2"), thickness:1.2},
+    hovertemplate:o.label + "<br>" + fmt(o.v, rate) + " (95% interval " + fmt(o.lo, rate) + " to " + fmt(o.hi, rate) + ")<extra></extra>"}));
   const [lo, hi] = rng(n, st.metric, ci);
   if (lo != null) traces.push({type:"scatter", mode:"lines", x:[lo, hi], y:["Consensus","Consensus"], line:{color:css("--orange"), width:3}, name:"Adjusted-method range", hoverinfo:"skip"});
-  plot(id, traces, {margin:{l:120, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}, barmode:"overlay", showlegend:lo != null, legend:{orientation:"h", y:-0.22}});
+  plot(id, traces, {margin:{l:130, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}, barmode:"overlay", showlegend:lo != null, legend:{orientation:"h", y:-0.22}});
 }
 
 function vMap(el) {
@@ -321,15 +337,36 @@ function vMethods(el) {
     <div style="margin-top:6px">${METHODS.map(m => `<span class="methodchip"><i style="background:${mcol(m)}"></i>${m.replace(/_/g, " ")}</span>`).join("")}</div></div>
     <div class="card"><h3>All metrics × all methods</h3><div class="sub">${NODES[n].name} · ${cname(ci)}</div><div class="scroll"><table class="t"><thead><tr><th>Method</th>${METRICS.map(x => `<th>${x.label.replace(" per year", "").replace(" per 100,000", "/100k")}</th>`).join("")}</tr></thead><tbody>` +
     rows.map(r => `<tr><td><span class="methodchip"><i style="background:${mcol(r.m)}"></i>${r.m.replace(/_/g, " ")}</span></td>${METRICS.map(x => `<td>${fmt(r[x.k], x.rate)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>
-    <p class="note">Unadjusted = raw tracker count. M1-M5 correct for facility reporting using different weights (facility reporting rate, catchment population, bed capacity, level 4-6 facilities, MOH 718 reporting rate). Bayesian = INLA BYM2 spatial model. Consensus = median of the six adjusted methods.</p></div></div>
+    <p class="note">Unadjusted = raw tracker count. M1-M5 correct for facility reporting using different weights (facility reporting rate, catchment population, bed capacity, level 4-6 facilities, MOH 718 reporting rate). Bayesian = INLA BYM2 spatial model. Consensus = median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 MOH 718 is shown on its own and is not part of Consensus. Triangulated = Consensus, raised wherever utilisation, claims, programme or registered-death data are higher.</p></div></div>
     <div class="card" style="margin-top:14px"><h3>County spread across methods</h3><div class="sub">Each dot is one method for ${NODES[n].name}; counties sorted by Consensus</div><div id="p_sp" class="plot tall"></div></div>`;
   methodsDots("p_md", n, ci);
+  ihmeCompare(el, n, ci);
   const cons = vec(n, "Consensus", st.metric); const ord = [...cons.keys()].filter(i => cons[i] != null).sort((a, b) => cons[b] - cons[a]).slice(0, 30);
   plot("p_sp", METHODS.map(m => { const vv = vec(n, m, st.metric); return {type:"scatter", mode:"markers", name:m.replace(/_/g, " "), x:ord.map(i => CN[i].name), y:ord.map(i => vv[i]),
     marker:{color:mcol(m), size:m === "Consensus" ? 10 : 8, symbol:m === "Consensus" ? "diamond" : "circle", line:{width:1.5, color:css("--surface")}}, hovertemplate:"%{x}<br>" + m.replace(/_/g, " ") + ": %{y:,.1f}<extra></extra>"} }),
     {margin:{l:64, r:12, t:6, b:96}, xaxis:{tickangle:-45}, yaxis:{type:cmpLog() ? "log" : "linear"}});
 }
 const cmpLog = () => false;
+function ihmeCompare(el, n, ci) {
+  const I = D.ihme; if (!I) return;
+  const mk = st.metric, rate = MET[mk].rate;
+  const here = ihmeRows(n, ci, mk).length;
+  const ids = Object.keys(I.causes).concat(Object.keys(I.cancer || {})).filter(id => NODES[id] && ihmeRows(id, ci, mk).length);
+  const labels = (IHME_FOR[mk] || []).map(x => x[2]);
+  const hasCancer = ids.some(id => !I.causes[id]);
+  if (hasCancer && !labels.includes("IHME incidence 2023") && (mk === "cases" || mk === "prev")) labels.push("IHME incidence 2023");
+  const short = m => m.replace(/_/g, " ");
+  const body = ids.map(id => { const ir = ihmeRows(id, ci, mk), at = l => ir.find(o => o.label === l), cons = val(id, "Consensus", mk, ci);
+    return `<tr class="tr-row${id === n ? " on" : ""}" data-ih="${id}"><td>${NODES[id].name}</td>${METHODS.map(m => `<td>${fmt(val(id, m, mk, ci), rate)}</td>`).join("")}` +
+      labels.map(l => { const o = at(l); return `<td style="background:var(--surface2)"><b>${o ? fmt(o.v, rate) : "–"}</b>${o && o.v > 0 && cons != null ? `<br><small>Consensus is ${Math.round(cons / o.v * 100).toLocaleString()}%</small>` : ""}</td>` }).join("") + "</tr>" }).join("");
+  const box = document.createElement("div"); box.className = "card"; box.style.marginTop = "14px"; box.id = "ihme_card";
+  box.innerHTML = `<h3>All methods beside IHME GBD: ${MET[mk].label}</h3><div class="sub">${cname(ci)} · causes the IHME extract covers · click a row to compare that cause in the chart above</div>` +
+    (here ? "" : `<p class="note"><b>No IHME figure for ${NODES[n].name}</b> with this metric. Click a cause below.</p>`) +
+    (ids.length ? `<div class="scroll"><table class="t"><thead><tr><th>Cause</th>${METHODS.map(m => `<th>${short(m)}</th>`).join("")}${labels.map(l => `<th style="background:var(--surface2)">${l}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>` : `<p class="note">The IHME extract has no figures for this metric here.</p>`) +
+    `<p class="note"><b>Read the gaps with care.</b> IHME GBD ${I.years.join("–")} (all ages, both sexes) is a modelled estimate for the whole population; the eight methods average ${MT.window} and start from KHIS Tracker records, mainly facility admissions and deaths. Tracker cases are neither incidence nor prevalence, so both are shown. IHME YLL uses a different (longer) standard life expectancy from the CEMA tables used here. DALYs and YLD here are incomplete where a disability weight is missing. IHME rates use IHME population, not KNBS. The ICD-11 to GBD cause mapping is a draft. IHME covers only the causes listed, and no parent causes. Bayesian here uses the fitted model where there is one, and the classical median elsewhere. IHME figures are shown for comparison and do not change any estimate.</p>`;
+  el.appendChild(box);
+  box.onclick = e => { const r = e.target.closest("[data-ih]"); if (!r) return; st.node = r.dataset.ih; $("#causeIn").value = NODES[st.node].name; st.condSel = null; $("#condIn").value = ""; const y = scrollY; render(); scrollTo(0, y) };
+}
 
 const HOPEN = new Set(["ALL"]);
 function vFlowHier(el) {
@@ -412,7 +449,7 @@ function condDetail(code) {
   if (byM.some(v => v != null)) plot("p_cm", [{type:"bar", orientation:"h", y:METHODS.map(m => m.replace(/_/g, " ")), x:byM, marker:{color:METHODS.map(m => mcol(m)), opacity:METHODS.map((_, i) => i === mi ? 1 : 0.55)}, hovertemplate:"%{y}<br>%{x:,.1f}<extra></extra>"}], {margin:{l:110, r:12, t:6, b:36}, yaxis:{autorange:"reversed"}});
   else $("#p_cm").innerHTML = `<p class="note">${mt.label} cannot be computed for this condition.</p>`;
   const byC = noCty ? [] : CN.map((c, i) => ({n:c.name, i, v:pick(vals(mi, i), D.avgpop[c.ck])})).filter(o => o.v != null).sort((a, b) => b.v - a.v);
-  if (byC.length) plot("p_ck", [{type:"bar", x:byC.map(o => o.n), y:byC.map(o => o.v), marker:{color:byC.map(o => o.i === ci ? css("--orange") : css("--blue"))}, hovertemplate:"%{x}<br>%{y:,.1f}<extra></extra>"}], {margin:{l:55, r:8, t:6, b:100}, xaxis:{tickangle:-60, tickfont:{size:9}}});
+  if (byC.length) plot("p_ck", [{type:"bar", x:byC.map(o => o.n), y:byC.map(o => o.v), marker:{color:byC.map(o => o.i === ci ? css("--orange") : css("--blue"))}, hovertemplate:"%{x}<br>%{y:,.1f}<extra></extra>"}], {margin:{l:55, r:8, t:6, b:100}, xaxis:{tickangle:-60, tickfont:{size:12}}});
   else $("#p_ck").innerHTML = `<p class="note">No county values for this metric.</p>`;
   if (!noCty) sortable($("#cdk"));
 }
@@ -533,7 +570,7 @@ function vHome(el) {
     <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Where patients seek care</h3><div class="sub">Share of records by whether the treating facility is in the home county.</div><div id="p_seek" class="plot"></div></div>
       <div class="card"><h3>Net importers and exporters of patients</h3><div class="sub">Patients received minus residents treated elsewhere. <b style="color:var(--blue)">Blue</b> receives more; <b style="color:var(--orange)">orange</b> sends more.</div><div id="p_net" class="plot"></div></div></div>
     <div class="card" style="margin-top:14px"><h3>Top intercounty routes by facility level</h3><div class="sub">Home county → treating county, by the KEPH level of the treating facility as listed in the facility register. All panels are ranked by volume; each has its own scale.</div><div class="lvls">${[2,3,4,5,6].map(L => `<div><h4>Level ${L}</h4><div id="p_l${L}" class="plot"></div></div>`).join("")}</div></div>
-    <div class="card" style="margin-top:14px"><h3>Reported and adjusted trends by disease group</h3><div class="sub">Bars are records as reported to the KHIS Tracker. Lines are adjusted for under-reporting (median of the classical methods). Year-to-year changes partly reflect how many facilities were reporting.</div>
+    <div class="card" style="margin-top:14px"><h3>Reported and adjusted trends by disease group</h3><div class="sub">Bars are records as reported to the KHIS Tracker. Lines are adjusted for under-reporting (median of M1, M2, M3 and M1b). Year-to-year changes partly reflect how many facilities were reporting.</div>
       <div class="grid g2"><div><h4>Cases</h4><div id="p_tc" class="plot"></div></div><div><h4>Deaths</h4><div id="p_td" class="plot"></div></div></div></div>
     <div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3>Leading causes by age and sex</h3><div class="sub">Reported records over ${MT.window}. Warm colours: communicable, maternal, neonatal and nutritional. Blues: non-communicable. Greens: injuries.</div></div>
       <div class="seg" id="sgm">${[["0","Cases"],["1","Deaths"]].map(a => `<button data-v="${a[0]}" class="${String(st.agemode || 0) === a[0] ? "on" : ""}">${a[1]}</button>`).join("")}</div></div>
@@ -545,12 +582,12 @@ function vHome(el) {
   const info = chord($("#chord"), A, ci);
   if (info) $("#chleg").innerHTML = ci >= 0 ? "" : info.hubs.map((i, n) => `<span style="display:inline-flex;gap:5px;align-items:center"><i style="width:12px;height:12px;border-radius:3px;background:${css(info.HC[n])}"></i>to ${CN[i].name}</span>`).join("") + `<span>grey: other destinations</span>`;
 
-  const hbar = (id, rows, color, ml, h) => rows.length ? plot(id, [{type:"bar", orientation:"h", y:rows.map(r => r[0]), x:rows.map(r => r[1]), marker:{color}, text:rows.map(r => r[1].toLocaleString()), textposition:"auto", hovertemplate:"%{y}<br>%{x:,}<extra></extra>"}], {margin:{l:ml || 150, r:10, t:4, b:28}, yaxis:{autorange:"reversed", automargin:true, tickfont:{size:11}}, height:h || 360}) : ($("#" + id).innerHTML = `<p class="note">No intercounty patients.</p>`);
+  const hbar = (id, rows, color, ml, h) => rows.length ? plot(id, [{type:"bar", orientation:"h", y:rows.map(r => r[0]), x:rows.map(r => r[1]), marker:{color}, text:rows.map(r => r[1].toLocaleString()), textposition:"auto", hovertemplate:"%{y}<br>%{x:,}<extra></extra>"}], {margin:{l:ml || 150, r:10, t:4, b:28}, yaxis:{autorange:"reversed", automargin:true, tickfont:{size:15}}, height:h || 360}) : ($("#" + id).innerHTML = `<p class="note">No intercounty patients.</p>`);
   if (ci >= 0) { hbar("p_to", A.pairs.filter(p => p.o === ci).slice(0, 10).map(p => [CN[p.d].name, p.v]), css("--orange"), 120); hbar("p_from", A.pairs.filter(p => p.d === ci).slice(0, 10).map(p => [CN[p.o].name, p.v]), css("--blue"), 120) }
   const sh = [A.same, A.diff, A.unk].map(v => v / tot * 100);
   plot("p_seek", [{type:"bar", orientation:"h", y:["Same county", "Different county", "Unknown"], x:sh, marker:{color:[css("--orange"), css("--blue"), css("--muted")]}, text:sh.map(v => v.toFixed(1) + "%"), textposition:"outside", cliponaxis:false, hovertemplate:"%{y}: %{x:.1f}%<extra></extra>"}], {margin:{l:110, r:50, t:6, b:36}, xaxis:{range:[0, 112], ticksuffix:"%"}, yaxis:{autorange:"reversed"}});
   const net = CN.map((c, i) => ({n:c.name, v:A.inn[i] - A.out[i]})).filter(o => o.v).sort((a, b) => b.v - a.v), nsel = net.length > 16 ? net.slice(0, 8).concat(net.slice(-8)) : net;
-  if (nsel.length) plot("p_net", [{type:"bar", orientation:"h", y:nsel.map(o => o.n), x:nsel.map(o => o.v), marker:{color:nsel.map(o => css(o.v > 0 ? "--blue" : "--orange"))}, hovertemplate:"%{y}: %{x:+,}<extra></extra>"}], {margin:{l:115, r:10, t:6, b:30}, yaxis:{autorange:"reversed", tickfont:{size:11}}, height:380});
+  if (nsel.length) plot("p_net", [{type:"bar", orientation:"h", y:nsel.map(o => o.n), x:nsel.map(o => o.v), marker:{color:nsel.map(o => css(o.v > 0 ? "--blue" : "--orange"))}, hovertemplate:"%{y}: %{x:+,}<extra></extra>"}], {margin:{l:115, r:10, t:6, b:30}, yaxis:{autorange:"reversed", tickfont:{size:15}}, height:380});
   [2,3,4,5,6].forEach((L, j) => { const m = A.M[j], rows = []; m.forEach((v, k) => { if (v) rows.push([CN[Math.floor(k / NC)].name + " → " + CN[k % NC].name, v]) });
     rows.sort((a, b) => b[1] - a[1]); hbar("p_l" + L, rows.slice(0, 10), css("--blue"), 170, 300) });
 
@@ -560,7 +597,7 @@ function vHome(el) {
     ["ncd", "cmnn", "inj", "oth"].forEach(f => { if (!T[f]) return;
       tr.push({type:"bar", name:L1NAME[f], x:S.years.map(String), y:T[f][rk], marker:{color:css(L1COL[f])}, legendgroup:f, offsetgroup:f, hovertemplate:"%{x} reported: %{y:,}<extra>" + L1NAME[f] + "</extra>"});
       tr.push({type:"scatter", mode:"lines+markers", name:L1NAME[f] + " (adjusted)", x:S.years.map(String), y:T[f][ak], line:{color:css(L1COL[f]), width:2.5, dash:"dot", shape:"spline", smoothing:0.8}, legendgroup:f, showlegend:false, hovertemplate:"%{x} adjusted: %{y:,}<extra>" + L1NAME[f] + "</extra>"}) });
-    plot(id, tr, {barmode:"group", margin:{l:60, r:8, t:6, b:80}, legend:{orientation:"h", y:-0.18, font:{size:10}}, xaxis:{type:"category"}, height:380}) });
+    plot(id, tr, {barmode:"group", margin:{l:60, r:8, t:6, b:80}, legend:{orientation:"h", y:-0.18, font:{size:13.5}}, xaxis:{type:"category"}, height:380}) });
 
   // age-sex stacked causes
   const mode = st.agemode || 0, na = S.ages.length, byC = {};
@@ -576,7 +613,7 @@ function vHome(el) {
   const ymax = Math.max(1, ...["f", "m"].map(k => Math.max(...S.ages.map((_, a) => series.reduce((s, x) => s + x[k][a], 0))))) * 1.05;
   [["p_af", "f", true], ["p_am", "m", false]].forEach(([id, k, leg]) => { if (!series.length) { $("#" + id).innerHTML = `<p class="note">No ${mode ? "deaths" : "cases"} recorded.</p>`; return }
     plot(id, series.map(x => ({type:"bar", name:x.name, x:S.ages, y:x[k], marker:{color:x.color, line:{color:css("--surface"), width:0.5}}, showlegend:leg, hovertemplate:"%{x}: %{y:,}<extra>" + x.name + "</extra>"})),
-      {barmode:"stack", margin:{l:60, r:leg ? 330 : 330, t:4, b:40}, xaxis:{type:"category"}, yaxis:{range:[0, ymax]}, legend:{font:{size:10}, traceorder:"normal", x:1.01, y:1}, height:leg ? 430 : 320}) });
+      {barmode:"stack", margin:{l:60, r:leg ? 330 : 330, t:4, b:40}, xaxis:{type:"category"}, yaxis:{range:[0, ymax]}, legend:{font:{size:13.5}, traceorder:"normal", x:1.01, y:1}, height:leg ? 430 : 320}) });
 }
 
 function fcSeries(node, ci, f) {      // returns {hist:[...], est:[...], lo:[], hi:[], other:[]}
@@ -650,7 +687,7 @@ function vTri(el) {
   if (K && KN) { const kr = [["KNBS registered deaths", KN.raw, "--teal"], ["KNBS adjusted for completeness", KN.adj, "--green"], ["Unadjusted tracker deaths", natv(n, "Unadjusted", "deaths"), "--m-Unadjusted"], ["Consensus model deaths", natv(n, "Consensus", "deaths"), "--m-Consensus"]].filter(r => r[1] != null && r[1] > 0);
     plot("p_knbs", [{type:"bar", orientation:"h", x:kr.map(r => r[1]), y:kr.map(r => r[0]), marker:{color:kr.map(r => css(r[2]))}, hovertemplate:"%{y}<br>%{x:,.0f}<extra></extra>"}], {margin:{l:200, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}}) }
   if (K) { const kc = K.counties.slice().sort((a, b) => a.pct - b.pct);
-    plot("p_kcomp", [{type:"bar", orientation:"h", x:kc.map(c => c.pct), y:kc.map(c => c.name), marker:{color:css("--blue")}, hovertemplate:"%{y}: %{x:.1f}% registered<extra></extra>"}], {margin:{l:100, r:12, t:6, b:36}, yaxis:{gridcolor:"rgba(0,0,0,0)", dtick:1, tickfont:{size:9}}, height:620}) }
+    plot("p_kcomp", [{type:"bar", orientation:"h", x:kc.map(c => c.pct), y:kc.map(c => c.name), marker:{color:css("--blue")}, hovertemplate:"%{y}: %{x:.1f}% registered<extra></extra>"}], {margin:{l:100, r:12, t:6, b:36}, yaxis:{gridcolor:"rgba(0,0,0,0)", dtick:1, tickfont:{size:12}}, height:620}) }
   if (X) { const ks = CN.map((c, i) => ({i, p:X.value[Object.keys(X.value).find(k => k === c.ck)], e:val(n, "Consensus", "cases", i)})).filter(o => o.p != null);
     plot("p_ext", [{type:"bar", name:"Programme", x:ks.map(o => CN[o.i].name), y:ks.map(o => o.p), marker:{color:css("--teal")}},
                    {type:"bar", name:"Consensus estimate", x:ks.map(o => CN[o.i].name), y:ks.map(o => o.e), marker:{color:css("--navy")}}], {barmode:"group", margin:{l:60, r:12, t:6, b:100}, xaxis:{tickangle:-60}}) }
@@ -683,15 +720,19 @@ function methodInfo() {
     {k:"M5_MOH718", name:"M5 MOH718", tag:"Reporting-rate correction",
      what:"Corrects using the county's MOH 718 inpatient morbidity and mortality reporting rate for each year.",
      how:"Adjusted count = recorded count ÷ (MOH 718 reporting rate ÷ 100).",
-     care:P ? `<b>Read with caution.</b> The county rate is zero or missing in ${P.moh_substituted} of ${P.moh_total} county-years, so the national rate (${Math.min(...nat).toFixed(1)}–${Math.max(...nat).toFixed(1)}%) is used instead. Very low rates multiply counts many times, and this method gives far higher totals than the others.` : ""},
+     care:P ? `<b>Not part of Consensus. Read with caution.</b> The county rate is zero or missing in ${P.moh_substituted} of ${P.moh_total} county-years, so the national rate (${Math.min(...nat).toFixed(1)}–${Math.max(...nat).toFixed(1)}%) is used instead. Very low rates multiply counts many times, and this method gives far higher totals than the others.` : ""},
     {k:"Bayesian", name:"Bayesian", tag:"Spatial model with uncertainty",
      what:"A Bayesian spatial model (BYM2, fitted with INLA) in which neighbouring counties share information, which steadies estimates where records are few.",
      how:"Negative-binomial model of M1-weighted counts by county, year and six age bands, with age and year effects, a county spatial effect and population as the offset. 500 posterior draws give the estimate and its 95% credible interval.",
-     care:"Fitted for conditions with at least 100 illness records; deaths are modelled only with at least 30 weighted deaths. Implausible fits are rejected. Where there is no accepted county fit, the median of the classical adjusted methods is shown. The model has no sex term or other covariates, and it builds on the M1 weights."},
+     care:"Fitted for conditions with at least 100 illness records; deaths are modelled only with at least 30 weighted deaths. Implausible fits are rejected. Where there is no accepted county fit, the median of M1, M2, M3 and M1b is shown. The model has no sex term or other covariates, and it builds on the M1 weights."},
     {k:"Consensus", name:"Consensus", tag:"8th method · default view",
      what:"A single summary that no one weighting rule controls.",
-     how:"For each condition, county and measure: the median of M1, M2, M3, M1b, M5 and, where fitted, Bayesian.",
-     care:"The range shown runs from the lowest to the highest of these methods. It measures disagreement between methods and is not a statistical confidence interval. The median limits the pull of one extreme method."}
+     how:"For each condition, county and measure: the median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 is left out.",
+     care:"The range shown runs from the lowest to the highest of these methods. It measures disagreement between methods and is not a statistical confidence interval. The median limits the pull of one extreme method."},
+    {k:"Triangulated", name:"Triangulated", tag:"Consensus checked against other sources",
+     what:"Keeps the Consensus estimate where it is higher, and raises it where another source is higher. It is not one of the eight estimation methods.",
+     how:"Cases by condition and county: raised to SHA claims patients where higher (8 months, not scaled up; county of the treating facility; each patient counted once per condition). Then by condition nationally: utilisation unique patients (12 months). TB and HIV cases by county: notifications and the programme register. Deaths by cause group: KNBS deaths adjusted for unregistered deaths. National increases are shared to counties in proportion to the figures at that step. Claims have no deaths.",
+     care:"It can only go up, so errors or double counting in any source pass straight into the figure, and it does not lower implausibly high estimates. The sources cover different periods and count different things. Completeness adjustment assumes unregistered deaths have the same causes as registered ones. Its age and sex split (Shiny app) follows where claims exceed Consensus. Claims cover April to November 2025, so it should not be read as a trend. It is not in the forecast."}
   ];
 }
 function methodCards() {
@@ -703,7 +744,7 @@ function methodCards() {
 }
 
 /* ---------- county health profile animation ---------- */
-const PF = {area:-1, yr:-1, basis:"home", popSrc:"census", playing:null, timer:null, raf:null, cur:null, view:null, lastCounty:-1};
+const PF = {area:-1, yr:-1, basis:"home", popSrc:"proj", vital:"adj", playing:null, timer:null, raf:null, cur:null, view:null, lastCounty:-1};
 const PFG = {r0:172, step:19, first:11, half:122, R:106};
 const PF_ARMS = [
   {k:"pop",  title:"Population",      u:[-1, 0], f:[0, -1], rot:-90},
@@ -728,6 +769,20 @@ function pfValues(area) {
       out.raw[key][s][a] = n / yrs.length; out[key][s][a] = d ? n / d * 1000 : 0; sums[md] += n / yrs.length });
     out.le[s][a] = yrs.reduce((t, y) => t + P.le[a + 17 * (s + 2 * (k + NA * y))], 0) / yrs.length;
   }
+  /* deaths triangulated with vital statistics: the higher of the tracker estimate and the registered (or completeness-adjusted) deaths in each county, age and sex group; Kenya adds up the counties */
+  out.trackerDeaths = sums[1]; out.raw.est = [[], []]; out.raw.vital = [[], []];
+  const V = P.vital && PF.vital !== "off" ? P.vital[PF.vital] : null;
+  if (V) {
+    const estAt = (a, s, c) => yrs.reduce((t, y) => t + P[PF.basis][a + 17 * (s + 2 * (1 + 2 * (c + NA * (y + NY * m))))], 0) / yrs.length;
+    sums[1] = 0;
+    for (let s = 0; s < 2; s++) for (let a = 0; a < 17; a++) {
+      const est = out.raw.mort[s][a]; let v = V[a + 17 * (s + 2 * k)], t = Math.max(est, v);
+      if (k === NC) { let sum = 0; for (let c = 0; c < NC; c++) sum += Math.max(estAt(a, s, c), V[a + 17 * (s + 2 * c)]); t = Math.max(est, sum) }
+      const d = yrs.reduce((z, y) => z + proj(a, s, y), 0);
+      out.raw.est[s][a] = est; out.raw.vital[s][a] = v; out.raw.mort[s][a] = t; out.mort[s][a] = d ? t * yrs.length / d * 1000 : 0; sums[1] += t;
+    }
+  }
+  out.triDeaths = !!V;
   out.le0 = [0, 1].map(s => yrs.reduce((t, y) => t + P.le0[s + 2 * (k + NA * y)], 0) / yrs.length);
   out.popTot = tot; out.censusTot = P.census.slice(34 * k, 34 * k + 34).reduce((a, b) => a + b, 0);
   out.cases = sums[0]; out.deaths = sums[1]; out.caseRate = sums[0] / den * 1000; out.deathRate = sums[1] / den * 1000;
@@ -802,14 +857,14 @@ function pfShow(area, instant) {
   const T = (x, y, cls, txt, anc) => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anc || "start"}">${txt}</text>`;
   $("#pfcorner").innerHTML =
     T(-530, -482, "pfname", name) +
-    T(-530, -452, "pfl", "2019 census population") + T(-530, -424, "pfbig", Math.round(v.censusTot).toLocaleString()) +
-    (PF.popSrc === "proj" ? T(-530, -402, "pfl", `Bars: projection ${yl}, ${Math.round(v.popTot).toLocaleString()}`) : T(-530, -402, "pfl", "Population bars: census counts")) +
-    T(530, -482, "pfl", `Deaths recorded per year (${yl})`, "end") + T(530, -454, "pfbig", Math.round(v.deaths).toLocaleString(), "end") + T(530, -433, "pfl", v.deathRate.toFixed(2) + " per 1,000 people", "end") +
-    T(530, -392, "pfl", "Illness records per year", "end") + T(530, -364, "pfbig", Math.round(v.cases).toLocaleString(), "end") + T(530, -343, "pfl", v.caseRate.toFixed(1) + " per 1,000 people", "end") +
+    T(-530, -452, "pfl", PF.popSrc === "proj" ? `KNBS projected population, ${yl}` : "2019 census population") + T(-530, -424, "pfbig", Math.round(PF.popSrc === "proj" ? v.popTot : v.censusTot).toLocaleString()) +
+    T(-530, -402, "pfl", PF.popSrc === "proj" ? `2019 census: ${Math.round(v.censusTot).toLocaleString()}` : "Population bars: census counts") +
+    T(530, -482, "pfl", v.triDeaths ? "Deaths with vital statistics, per year" : `Deaths recorded per year (${yl})`, "end") + (v.triDeaths ? T(530, -412, "pfl", `Tracker estimate alone: ${Math.round(v.trackerDeaths).toLocaleString()}`, "end") : "") + T(530, -454, "pfbig", Math.round(v.deaths).toLocaleString(), "end") + T(530, -433, "pfl", v.deathRate.toFixed(2) + " per 1,000 people", "end") +
+    T(530, -380, "pfl", "Illness records per year", "end") + T(530, -352, "pfbig", Math.round(v.cases).toLocaleString(), "end") + T(530, -331, "pfl", v.caseRate.toFixed(1) + " per 1,000 people", "end") +
     T(-530, 392, "pfl", "Life expectancy at birth") + T(-530, 424, "pfbig pff", "Female " + v.le0[0].toFixed(1)) + T(-530, 454, "pfbig pfm", "Male " + v.le0[1].toFixed(1)) + T(-530, 478, "pfl", P.e0_info ? "CEMA county pattern, scaled to national figures" : yl + " · CEMA life tables") +
     `<circle cx="396" cy="392" r="7" fill="#fe7501"></circle>` + T(410, 397, "pfl", "Female") + `<circle cx="476" cy="392" r="7" fill="#27aae1"></circle>` + T(490, 397, "pfl", "Male") +
     T(530, 424, "pfl", st.method === "Bayesian" ? "Bayesian has no sex split:" : "Method for deaths and illness:", "end") +
-    T(530, 444, "pfl pfstrong", D.profile.methods[pfMethod()].replace(/_/g, " ") + (st.method === "Bayesian" ? " (classical) shown" : st.method === "Consensus" ? " (five classical methods)" : ""), "end") +
+    T(530, 444, "pfl pfstrong", D.profile.methods[pfMethod()].replace(/_/g, " ") + (st.method === "Bayesian" ? " (classical) shown" : st.method === "Consensus" ? " (M1, M2, M3, M1b)" : st.method === "Triangulated" ? " shown (no age or sex for Triangulated)" : ""), "end") +
     (ax.wide.length ? T(530, 470, "pfl pfwarn", "Axis widened here: " + ax.wide.join(", "), "end") : "");
   $("#pfcounty").value = area;
   cancelAnimationFrame(PF.raf);
@@ -841,7 +896,8 @@ function pfInit() {
     el.onclick = e => { const b = e.target.closest("button"); if (!b) return; set(b.dataset.v); el.querySelectorAll("button").forEach(z => z.classList.toggle("on", z === b)); pfShow(PF.area) } };
   seg("#pfyear", P.years.map((y, i) => [i, y]).concat([[-1, "Average"]]), () => PF.yr, v => PF.yr = +v);
   seg("#pfbasis", [["home", "Home county"], ["treat", "Treating county"]], () => PF.basis, v => PF.basis = v);
-  seg("#pfpop", [["census", "2019 census"], ["proj", "Projection for year"]], () => PF.popSrc, v => PF.popSrc = v);
+  seg("#pfpop", [["proj", "KNBS projection"], ["census", "2019 census"]], () => PF.popSrc, v => PF.popSrc = v);
+  if (P.vital) seg("#pfvital", [["adj", "Vital statistics, adjusted"], ["reg", "Registered only"], ["off", "Tracker estimate"]], () => PF.vital, v => PF.vital = v);
   pfSkeleton(); PF.cur = null; pfShow(PF.area, true); pfPlay(PF.playing);
   $("#pfplay").onclick = () => { pfPlay(!PF.playing); if (PF.playing) pfStep(1) };
   $("#pfprev").onclick = () => { pfPlay(false); pfStep(-1) }; $("#pfnext").onclick = () => { pfPlay(false); pfStep(1) };
@@ -855,7 +911,8 @@ function pfInit() {
     const b = e.target.closest("rect[data-a]"); if (!b) return hideTip();
     const v = pfValues(PF.area), k = b.dataset.arm, s = +b.dataset.s, a = +b.dataset.a, who = `<b>${cname(PF.area)}</b> · ${s ? "male" : "female"}, age ${P.ages[a]}<br>`;
     showTip(e, who + (k === "pop" ? `${Math.round(v.raw.pop[s][a]).toLocaleString()} people (${v.pop[s][a].toFixed(2)}%)` : k === "le" ? `${v.le[s][a].toFixed(1)} more years expected` :
-      `${Math.round(v.raw[k][s][a]).toLocaleString()} ${k === "mort" ? "deaths" : "illness records"} per year<br>${v[k][s][a].toFixed(2)} per 1,000`));
+      `${Math.round(v.raw[k][s][a]).toLocaleString()} ${k === "mort" ? "deaths" : "illness records"} per year<br>${v[k][s][a].toFixed(2)} per 1,000` +
+      (k === "mort" && v.triDeaths ? `<br>Tracker estimate: ${Math.round(v.raw.est[s][a]).toLocaleString()}` + (PF.area < 0 ? "<br>Total of the county figures" : `<br>Vital statistics${PF.vital === "adj" ? " (adjusted)" : " (registered)"}: ${Math.round(v.raw.vital[s][a]).toLocaleString()}`) : "")));
   };
   svg.onmouseleave = hideTip;
 }
@@ -880,8 +937,8 @@ function vAbout(el) {
     ${D.profile ? `<div class="card" style="margin-top:14px"><h3>County health profiles</h3><div class="sub">Population, mortality, morbidity and life expectancy by age and sex. The map moves from county to county. Pick a county, click the map or swipe sideways. All tracker-recorded conditions are included.</div>
       <div class="pfbar"><button class="btn" id="pfprev" aria-label="Previous county">◀</button><select id="pfcounty" aria-label="County shown"></select><button class="btn" id="pfnext" aria-label="Next county">▶</button><button class="btn" id="pfplay"></button></div>
       <svg id="pfsvg" viewBox="-540 -522 1080 1032" role="img" aria-label="Animated county health profile"></svg>
-      <div class="pfctl"><div><span>Year</span><div class="seg" id="pfyear"></div></div><div><span>Count patients by</span><div class="seg" id="pfbasis"></div></div><div><span>Population bars</span><div class="seg" id="pfpop"></div></div></div>
-      <div class="note">Population: 2019 Kenya Population and Housing Census (age and sex; intersex and age not stated are excluded). Rates divide yearly records by the projected population of the same year. Deaths and illness are only those recorded in the KHIS Tracker, adjusted by the chosen method, so they are not all deaths or illness in a county. Records are not unique patients, and illness records include admissions for delivery. With "Home county", records whose home county is unknown count only in the Kenya view. The weights always follow the treating facility. ${D.profile.e0_info ? `Life expectancy at birth for Kenya is set to ${D.profile.e0_info.female} years for females and ${D.profile.e0_info.male} for males (${D.profile.e0_info.source.charAt(0).toLowerCase() + D.profile.e0_info.source.slice(1)}). County and age values keep the CEMA pattern, scaled by the same ratio for each sex, so they are adjusted values and not published county estimates. The unscaled CEMA tables give Kenya ${D.profile.e0_info.cema_female} and ${D.profile.e0_info.cema_male}; YLL and DALY estimates still use those unscaled tables.` : "Life expectancy comes from the CEMA life tables; the Kenya figure is the population-weighted average of the counties."} Axes are shared between counties unless marked as widened. <b>Consensus in this graphic differs from the rest of the dashboard:</b> here it is the median of the five classical method totals (no Bayesian) in each age and sex group. Elsewhere the median is taken for each condition and county, with Bayesian where fitted, and then added up, so the totals do not match.</div></div>` : ""}
+      <div class="pfctl"><div><span>Year</span><div class="seg" id="pfyear"></div></div><div><span>Count patients by</span><div class="seg" id="pfbasis"></div></div><div><span>Population bars</span><div class="seg" id="pfpop"></div></div>${D.profile.vital ? `<div><span>Deaths</span><div class="seg" id="pfvital"></div></div>` : ""}</div>
+      <div class="note">Population: KNBS projections by default, with the 2019 Kenya Population and Housing Census as an option (census age and sex exclude intersex and age not stated). All rates in the dashboard use the KNBS projected population; here each rate uses the projection for the same year. ${D.profile.vital ? `<b>Deaths are triangulated with vital statistics:</b> in each county, age and sex group the figure is the higher of the tracker estimate and civil registration deaths, and Kenya is the total of the counties. "Adjusted" corrects for unregistered deaths (${D.profile.vital.reg_total.toLocaleString()} registered out of ${D.profile.vital.adj_total.toLocaleString()} expected in ${D.profile.vital.year}), assuming the same completeness at every age and sex. County totals are for ${D.profile.vital.year}; the age and sex pattern is from ${D.profile.vital.pattern_year}. The same vital statistics figures are used for every year shown and for both home and treating county, so deaths here should not be compared across years. They differ from the Triangulated deaths elsewhere, which use registered causes of death. Tracker deaths` : "Deaths"} and illness records are only those recorded in the KHIS Tracker, adjusted by the chosen method. Records are not unique patients, and illness records include admissions for delivery. With "Home county", records whose home county is unknown count only in the Kenya view. The weights always follow the treating facility. ${D.profile.e0_info ? `Life expectancy at birth for Kenya is set to ${D.profile.e0_info.female} years for females and ${D.profile.e0_info.male} for males (${D.profile.e0_info.source.charAt(0).toLowerCase() + D.profile.e0_info.source.slice(1)}). County and age values keep the CEMA pattern, scaled by the same ratio for each sex, so they are adjusted values and not published county estimates. The unscaled CEMA tables give Kenya ${D.profile.e0_info.cema_female} and ${D.profile.e0_info.cema_male}; YLL and DALY estimates still use those unscaled tables.` : "Life expectancy comes from the CEMA life tables; the Kenya figure is the population-weighted average of the counties."} Axes are shared between counties unless marked as widened. <b>Consensus in this graphic differs from the rest of the dashboard:</b> here it is the median of the M1, M2, M3 and M1b totals (no Bayesian) in each age and sex group. Elsewhere the median is taken for each condition and county, with Bayesian where fitted, and then added up, so the totals do not match.</div></div>` : ""}
     <h3 class="ovs">Top three, ${MT.window}</h3><div class="note">Consensus method, annual averages. Causes follow the draft GBD-style mapping. County rankings use the county of the treating facility, so referral centres and counties with fuller reporting can rank higher. Click an entry to explore it.</div>
     <div class="grid g2" style="margin-top:10px">${podium("Causes by deaths", "Deaths per year, Kenya.", "Level 3 causes.", causes("deaths"))}${podium("Causes by cases", "Cases per year, Kenya.", "Level 3 causes.", causes("cases"))}
       ${podium("Counties by mortality rate", "Deaths per 100,000 people, all conditions.", "Ranked among " + NC + " counties.", cty("mort"))}${podium("Counties by case rate", "Cases per 100,000 people, all conditions.", "Ranked among " + NC + " counties.", cty("prev"))}</div>
@@ -894,7 +951,7 @@ function vAbout(el) {
       ${go("fc", 6, "Forecast 2026–2030", "Five-year projections using survey covariates.")}
       ${go("tri", 7, "Triangulation", "Estimates set beside claims, programme and registered-death data.")}
       ${go("doc", 8, "Methods and data", "The eight estimation methods, measures, forecast model, sources and limitations.")}</div>
-    <div class="ovf">Built by the Centre for Epidemiological Modelling and Analysis (CEMA), University of Nairobi.<br>KHIS Tracker morbidity and mortality records, ${MT.window}; MOH 718 reporting rates; facility register and weights; 2019 census; CEMA population and life tables. Updated ${MT.updated}. See <a href="#" data-go="doc">Methods and data</a> for how the data were prepared.</div></div>`;
+    <div class="ovf">Built by the Centre for Epidemiological Modelling and Analysis (CEMA), University of Nairobi.<br>KHIS Tracker morbidity and mortality records, ${MT.window}; MOH 718 reporting rates; facility register and weights; KNBS population projections; 2019 census; CEMA life tables. Updated ${MT.updated}. See <a href="#" data-go="doc">Methods and data</a> for how the data were prepared.</div></div>`;
   el.querySelector(".ov").addEventListener("click", e => {
     const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); st.tab = g.dataset.go; render(); return scrollTo(0, 0) }
     const n = e.target.closest("[data-node]"); if (n) { st.node = n.dataset.node; $("#causeIn").value = NODES[st.node].name; st.tab = "cause"; render(); return scrollTo(0, 0) }
@@ -908,7 +965,7 @@ function vDoc(el) {
   <h4>Metrics</h4><p>Cases, deaths, YLL (deaths × county-sex-age life expectancy), YLD (cases × disability weight), DALYs = YLL + YLD, plus prevalence, mortality and DALY rate per 100,000. YLD and DALYs are partial where a disability weight is not available: the “DW coverage” warning shows what share of cases is covered.</p>
   <h4>GBD hierarchy</h4><p>Each ICD-11 condition maps to the most specific GBD cause by longest code prefix (config/gbd2023_causes.csv), then rolls up through every level. The mapping is an editable draft; the audit file Outputs/gbd2023_icd11_mapping_audit.csv lists every condition and its cause. Drop the official IHME hierarchy in config/gbd2023_cause_hierarchy_official.csv to use IHME's list. Unmapped conditions: ${(MT.unmapped_share * 100).toFixed(2)}%.</p>
   <h4>Forecast</h4><p>For each GBD cause a negative-binomial mixed model (county random effect, log-population offset, linear trend) is fitted to the county-year consensus counts and extended five years. Covariates: 4+ ANC and facility delivery (KDHS 2022 and mini-KDHS 2025-26, interpolated and then frozen or damped-trend), years of education and access difficulties (KDHS 2022). The time trend is fitted on years with normal tracker volume (${MT.fit_years.join(', ')}; roll-out years are excluded), damped over the horizon, and bounded; a cause whose model gives an implausible national level (outside 0.33–3× the window mean) falls back to a flat projection and is labelled so. Deaths and YLL per death are held at each county's window ratios. Intervals include parameter and drift uncertainty, not shocks such as epidemics or policy changes. Parents are sums of their children's draws.</p>
-  <h4>Data sources integrated</h4><ul><li>KHIS Tracker morbidity and mortality line-list; MOH 718 reporting rates; facility register (KMHFL) and weights</li><li>CEMA population and life-expectancy tables; disability weights</li><li>SHA claims (parquet), aggregated service utilisation</li><li>TB KHIS aggregate (notified cases), HIV programme EMR extract</li><li>KNBS / CRVS registered deaths by cause and county registration completeness</li><li>KDHS 2022 and mini-KDHS 2025-26 county indicators</li></ul>
+  <h4>Data sources integrated</h4><ul><li>KHIS Tracker morbidity and mortality line-list; MOH 718 reporting rates; facility register (KMHFL) and weights</li><li>KNBS county population projections (all rates and the forecast); CEMA life-expectancy tables; disability weights</li><li>SHA claims (parquet), aggregated service utilisation</li><li>TB KHIS aggregate (notified cases), HIV programme EMR extract</li><li>IHME Global Burden of Disease (GBD) estimates for selected causes, shown beside the methods for comparison only</li><li>KNBS / CRVS registered deaths by cause and county registration completeness</li><li>KDHS 2022 and mini-KDHS 2025-26 county indicators</li></ul>
   <h4>Caveats</h4><p>The tracker covers facility-recorded events, so outpatient-managed and community conditions are under-represented; claims and utilisation are lower bounds. Counties with few records are noisy. Treat DALYs for causes without disability weights as incomplete.</p></div>`;
 }
 

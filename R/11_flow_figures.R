@@ -59,7 +59,7 @@ bod_story <- function(years, counties, cyc_adj, cy_all, codes) {
           .N, by = .(cond, i = (mode == "Mortality") * 36L + (gender == "male") * 18L + match(age_group, BOD_AGES) - 1L)]
   agesex <- lapply(split(ag, by = "cond"), function(x) as.vector(rbind(x$i, x$N)))
 
-  # ---- yearly reported (unadjusted) and adjusted (median of classical methods): [rep cases, rep deaths, adj cases, adj deaths] x years ----
+  # ---- yearly reported (unadjusted) and adjusted (median of M1, M2, M3, M1b): [rep cases, rep deaths, adj cases, adj deaths] x years ----
   pick <- function(x) x[, .(cases = sum(cases, na.rm = TRUE), deaths = sum(deaths, na.rm = TRUE)), by = .(cond, Year)]
   rp <- pick(as.data.table(cy_all)[method == "Unadjusted" & Year %in% years])
   ad <- pick(as.data.table(cyc_adj)[Year %in% years])

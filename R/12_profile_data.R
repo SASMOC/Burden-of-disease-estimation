@@ -30,12 +30,59 @@ pf_census <- function() {
   utils::read.csv(PF_CENSUS)
 }
 
-# CEMA population projections and life tables (web download, cached for offline runs)
+# CEMA life tables with KNBS projected population (web download, cached for offline runs)
 pf_life_table <- function() {
   url <- "https://warehouse.cema.africa/api/v2/dataset/life-expenctancy/CKmbjJIQYe0?fmt=csv"
   x <- tryCatch(as.data.frame(vroom::vroom(url, show_col_types = FALSE)), error = function(e) NULL)
   if (!is.null(x) && "life_expectancy" %in% names(x)) saveRDS(x, PF_LT) else x <- readRDS(PF_LT)
-  x
+  apply_knbs_population(x)     # population is always the KNBS projection
+}
+
+# Vital statistics (civil registration, KNBS) deaths by county, sex and age, used to
+# triangulate the deaths in the county profile.
+#   level  : registered and expected deaths per county, 2024 (completeness file)
+#   shape  : age-sex pattern of registered deaths, 2021 (the finest age bands whose
+#            county figures add up to the national figure; 2022 is not usable)
+# In the 2021 file both rows of ages 15-19 and 45-49 carry the same sex label, so
+# those two totals are split using the sex ratio of the neighbouring age groups.
+# "adjusted" = expected deaths, i.e. registered / completeness, applied equally to
+# every age and sex. The last 75+ band is split into 75-79 and 80+ using the split
+# of tracker death records.
+PF_CRVS <- "deaths_crvs.rds"
+PF_COMP <- "Cache/knbs_county_completeness_2024.rds"
+pf_vital <- function(keys, share80) {
+  library(data.table)
+  if (!file.exists(PF_CRVS) || !file.exists(PF_COMP)) return(NULL)
+  fk <- function(x) { k <- .ckey(x); k[k == "nairobicity"] <- "nairobi"; k[k == "makueini"] <- "makueni"; k }
+  d <- as.data.table(readRDS(PF_CRVS)); setnames(d, 1, "area")
+  d <- d[year == 2021 & tolower(area) != "kenya" & !is.na(deaths) & age_category != "not stated"]
+  d[, `:=`(ck = fk(area), a = as.character(age_category))]
+  d[a == "440-44", a := "40-44"]; d[a %in% c("<1", "1-4"), a := "0-4"]
+  x <- d[, .(n = sum(deaths)), by = .(ck, a, sex = as.character(gender))]
+  male_share <- function(bands) x[a %in% bands, sum(n[sex == "male"]) / sum(n)]
+  for (fix in list(list("15-19", c("10-14", "20-24")), list("45-49", c("40-44", "50-54")))) {
+    ms <- male_share(fix[[2]]); tot <- x[a == fix[[1]], .(n = sum(n)), by = .(ck, a)]
+    x <- rbind(x[a != fix[[1]]], tot[, .(ck, a, sex = "female", n = n * (1 - ms))], tot[, .(ck, a, sex = "male", n = n * ms)])
+  }
+  old <- x[a == "75+"]
+  x <- rbind(x[a != "75+"], old[, .(ck, a = "75-79", sex, n = n * (1 - share80[match(sex, c("female", "male"))]))],
+             old[, .(ck, a = "80+", sex, n = n * share80[match(sex, c("female", "male"))])])
+  x[, share := n / sum(n), by = ck]
+  comp <- as.data.table(readRDS(PF_COMP)); comp[, ck := fk(county)]
+  stopifnot(all(keys %in% x$ck), all(keys %in% comp$ck), all(x$a %in% PF_AGES), all(x$sex %in% c("female", "male")))
+  KE <- length(keys) + 1L
+  arr <- function(col) {
+    out <- array(0, c(17, 2, KE))
+    y <- x[ck %in% keys]; tot <- comp[[col]][match(y$ck, comp$ck)]
+    out[cbind(match(y$a, PF_AGES), match(y$sex, c("female", "male")), match(y$ck, keys))] <- y$share * tot
+    out[, , KE] <- apply(out[, , seq_along(keys)], c(1, 2), sum)
+    out
+  }
+  reg <- arr("registered"); adj <- arr("expected")
+  cat(sprintf("[profile] vital statistics 2024: registered deaths %s | adjusted for registration completeness %s (%.0f%% complete)\n",
+              format(round(sum(reg[, , KE])), big.mark = ","), format(round(sum(adj[, , KE])), big.mark = ","), 100 * sum(reg[, , KE]) / sum(adj[, , KE])))
+  list(reg = round(as.vector(reg), 1), adj = round(as.vector(adj), 1), year = 2024, pattern_year = 2021,
+       reg_total = round(sum(reg[, , KE])), adj_total = round(sum(adj[, , KE])))
 }
 
 bod_profile <- function(years, counties) {
@@ -116,7 +163,7 @@ bod_profile <- function(years, counties) {
     a <- s[, lapply(.SD, sum), by = .(k = get(col), yr, md, sx, age), .SDcols = V]
     ke <- s[, lapply(.SD, sum), by = .(yr, md, sx, age), .SDcols = V][, k := KE]   # Kenya uses every record
     a <- rbind(a[!is.na(k)], ke, use.names = TRUE)
-    a[, v7 := apply(as.matrix(.SD), 1, stats::median), .SDcols = paste0("v", 2:6)]
+    a[, v7 := apply(as.matrix(.SD), 1, stats::median), .SDcols = paste0("v", 2:5)]   # M1, M2, M3, M1b (not M5)
     out <- array(0, c(17, 2, 2, KE, length(years), 7))
     for (m in 1:7) out[cbind(a$age, a$sx, a$md, a$k, a$yr, m)] <- a[[paste0("v", m)]]
     round(as.vector(out))
@@ -125,8 +172,11 @@ bod_profile <- function(years, counties) {
   cat(sprintf("[profile] census 2019: %s people | records by age and sex: %s | MOH 718 county-years using a substituted national rate: %d of %d\n",
               format(sum(census[, , KE]), big.mark = ","), format(sum(s$N), big.mark = ","),
               sum(is.na(moh_y$rate) | moh_y$rate == 0), nrow(moh_y)))
+  old <- s[mode == "Mortality" & age >= 16, .(n = sum(N)), by = .(sx, age)]
+  share80 <- vapply(1:2, function(i) old[sx == i & age == 17, sum(n)] / old[sx == i, sum(n)], 0)
+  vital <- pf_vital(keys, share80)
   # flattened column-major; the first index (age) runs fastest
-  list(ages = PF_AGES, methods = PF_METHODS, years = years, e0_info = e0_info,
+  list(vital = vital, ages = PF_AGES, methods = PF_METHODS, years = years, e0_info = e0_info,
        census = as.vector(census), proj = as.vector(proj),
        le = round(as.vector(le), 2), le0 = round(as.vector(le0), 2),
        home = one_basis("home"), treat = one_basis("treat"),

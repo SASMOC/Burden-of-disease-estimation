@@ -275,7 +275,28 @@ bod_bayes_one <- function(cd, inp, r, dw, n_samp = 500, min_deaths = 30) {
     if (all(is.na(C[[mn]]))) return(tibble::tibble(ck = ucks, metric = mn, estimate = NA_real_, lower = NA_real_, upper = NA_real_))
     z <- q3(C[[mn]]); tibble::tibble(ck = ucks, metric = mn, estimate = z[, 1], lower = z[, 2], upper = z[, 3])
   }))
-  list(national = nat, county = cty)
+  list(national = nat, county = cty, cell = bod_bayes_cells(cs, ds, dw))
+}
+
+# County x year x age-band posteriors from the same draws (single-year values, not
+# averaged). One row per row of the model grid; the model has no sex term.
+BOD_BAYES_CELLS <- "Cache/bayes_cells"        # one file per condition, so an interrupted refit can resume
+bod_bayes_cells <- function(cs, ds, dw) {
+  g <- cs$dat
+  if (!is.null(ds)) stopifnot(identical(paste(g$ck, g$Year, g$age_band), paste(ds$dat$ck, ds$dat$Year, ds$dat$age_band)))
+  summ <- function(m, name) {
+    q <- t(apply(m, 1, stats::quantile, c(0.025, 0.975), na.rm = TRUE, names = FALSE))
+    stats::setNames(data.frame(signif(rowMeans(m), 5), signif(q[, 1], 5), signif(q[, 2], 5)), paste0(name, c("", "_lo", "_hi")))
+  }
+  none <- function(name) stats::setNames(data.frame(rep(NA_real_, nrow(g)), NA_real_, NA_real_), paste0(name, c("", "_lo", "_hi")))
+  dth <- if (is.null(ds)) NULL else ds$mat
+  yl <- if (is.null(ds)) NULL else ds$mat * ds$dat$le
+  yd <- if (is.na(dw)) NULL else cs$mat * dw
+  cbind(data.frame(ck = g$ck, Year = g$Year, age_band = g$age_band, population = g$population, records_cases = g$y,
+                   records_deaths = if (is.null(ds)) NA_real_ else ds$dat$y),
+        summ(cs$mat, "cases"), if (is.null(dth)) none("deaths") else summ(dth, "deaths"),
+        if (is.null(yl)) none("yll") else summ(yl, "yll"), if (is.null(yd)) none("yld") else summ(yd, "yld"),
+        if (is.null(yd) || is.null(yl)) none("dalys") else summ(yd + yl, "dalys"))
 }
 
 # --- 6. Entry point ---------------------------------------------------------
@@ -329,14 +350,18 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
   window <- paste(min(years), max(years), sep = "-")
   cat("[update_bod] Bayesian candidates (>=", min_cases_bayes, "cases):", length(todo), "\n")
   t0 <- Sys.time(); done <- 0
+  dir.create(BOD_BAYES_CELLS, showWarnings = FALSE, recursive = TRUE)
   fit_cd <- function(cd) {
     old <- cache[cache$cond == cd & cache$window == window, ]
     inp_cd <- inp; inp_cd$morb_or_mort <- lapply(inp$morb_or_mort, function(d) d[d$cond == cd, ])
     if (adopt_cache && nrow(old)) return(dplyr::mutate(old, fingerprint = bod_fingerprint(cd, inp_cd, r, dwv[[cd]])))
     has_c <- window %in% ccache$window[ccache$cond == cd]
-    if (!force && has_c && nrow(old) && identical(unique(old$fingerprint), bod_fingerprint(cd, inp_cd, r, dwv[[cd]]))) return(NULL)  # unchanged (national AND county cached)
+    cell_file <- file.path(BOD_BAYES_CELLS, paste0(cd, ".rds"))
+    if (!force && has_c && nrow(old) && file.exists(cell_file) &&
+        identical(unique(old$fingerprint), bod_fingerprint(cd, inp_cd, r, dwv[[cd]]))) return(NULL)  # unchanged (national, county AND year-age cached)
     res <- tryCatch(bod_bayes_one(cd, inp_cd, r, dwv[[cd]]), error = function(e) { message("[bayes] ", cd, ": ", conditionMessage(e)); NULL })
     if (is.null(res)) return(NULL)
+    saveRDS(list(cond = cd, window = window, fingerprint = res$national$fingerprint[1], cells = res$cell), cell_file)
     list(nat = dplyr::mutate(res$national, cond = cd, window = window),
          cty = dplyr::mutate(res$county, cond = cd, window = window))
   }
@@ -356,6 +381,12 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
   saveRDS(cache, BOD_BAYES); saveRDS(ccache, BOD_BAYES_C)
   long_b <- cache |> dplyr::filter(window == !!window, cond %in% conds) |>
     dplyr::mutate(method = "Bayesian") |> dplyr::select(cond, method, metric, estimate, lower, upper, dplyr::any_of("estimate_basis"))
+  # Rates always use the current KNBS population, also for fits cached under an earlier denominator
+  rate_of <- c(prevalence_per_100k = "cases", mortality_per_100k = "deaths", daly_rate_per_100k = "dalys")
+  from <- long_b |> dplyr::filter(metric %in% rate_of) |> dplyr::select(cond, count = metric, e = estimate, lo = lower, hi = upper)
+  long_b <- long_b |> dplyr::mutate(count = unname(rate_of[metric])) |> dplyr::left_join(from, by = c("cond", "count")) |>
+    dplyr::mutate(estimate = dplyr::if_else(!is.na(count), e / popn * 1e5, estimate), lower = dplyr::if_else(!is.na(count), lo / popn * 1e5, lower),
+                  upper = dplyr::if_else(!is.na(count), hi / popn * 1e5, upper)) |> dplyr::select(-count, -e, -lo, -hi)
   # Plausibility screen on ALL cached fits (also those fitted before the guard existed): a side is
   # rejected when its 97.5% bound exceeds 50x the M1-adjusted count, i.e. the fit diverged.
   m1 <- long_cl |> dplyr::filter(method == "M1_Facility", metric %in% c("cases", "deaths")) |>
@@ -437,35 +468,47 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
 }
 
 # --- 7. Claims triangulation (SHA claims, ICD-11 coded) ----------------------
-# Distinct patients and claims per condition, annualised over the months with
-# full coverage. SHA claims cover insured, claimed-for care only, so claimed
-# patients are a LOWER BOUND on the treated population; they are compared with
-# each method rather than used to rescale it. Cached; rebuilt only when the
-# parquet file changes.
+# Distinct patients per condition over the months with full coverage, with their
+# county of treating facility, sex and age group. A patient counts once per
+# condition, placed where their first claim for it was made, so the cells add up
+# to the national count. Patients are identified by the client registry id
+# (cr_id): national_id does not separate children. Rejected and declined claims
+# are left out. SHA claims cover insured, claimed-for care only, so they are a
+# LOWER BOUND on the treated population. Cached; rebuilt only when the parquet
+# file changes. $cells (aggregated, but with small counts) stays in Cache/.
 BOD_CLAIMS_CACHE <- "Cache/claims_by_condition.rds"
-bod_claims <- function(path = "claims data /SHA3.parquet", level_chars = 4) {
+bod_claims_data <- function(path = "claims data /SHA3.parquet", level_chars = 4) {
   if (!file.exists(path)) { message("[claims] ", path, " not found -> triangulation skipped"); return(NULL) }
-  stamp <- paste(file.mtime(path), level_chars)
-  if (file.exists(BOD_CLAIMS_CACHE)) { c0 <- readRDS(BOD_CLAIMS_CACHE); if (identical(c0$stamp, stamp)) return(c0$tab) }
-  message("[claims] summarising ", path, " (cached afterwards)")
-  # Aggregated inside arrow (never loads the 3 GB table into R); ~30 min once, then cached.
-  ds <- arrow::open_dataset(path)
-  ms <- sort(dplyr::collect(dplyr::distinct(dplyr::mutate(ds, ym = substr(as.character(admission_date), 1, 7)), ym))$ym)
+  stamp <- paste("v2-crid", file.mtime(path), level_chars)
+  if (file.exists(BOD_CLAIMS_CACHE)) { c0 <- readRDS(BOD_CLAIMS_CACHE); if (identical(c0$stamp, stamp)) return(c0) }
+  message("[claims] summarising ", path, " with duckdb (cached afterwards)")
+  tmp <- tempfile("duck"); dir.create(tmp)
+  con <- DBI::dbConnect(duckdb::duckdb(), file.path(tmp, "claims.duckdb"))
+  on.exit({ DBI::dbDisconnect(con, shutdown = TRUE); unlink(tmp, recursive = TRUE) }, add = TRUE)
+  q <- function(sql) DBI::dbExecute(con, sql)
+  q("SET memory_limit = '3GB'"); q("SET threads = 3"); q("SET preserve_insertion_order = false")
+  q(sprintf("SET temp_directory = '%s'", tmp))
+  q(sprintf("CREATE VIEW src AS SELECT claim_id, cr_id, admission_date, county, gender, age, status, substr(lower(trim(icd_codes)), 1, %d) AS cond, substr(CAST(admission_date AS VARCHAR), 1, 7) AS ym FROM read_parquet('%s')", as.integer(level_chars), gsub("'", "''", path)))
+  ms <- sort(DBI::dbGetQuery(con, "SELECT DISTINCT ym FROM src WHERE ym IS NOT NULL")$ym)
   keep <- ms[-c(1, length(ms))]       # first/last calendar months of the extract are partial
-  tab <- ds |>
-    dplyr::filter(!is.na(icd_codes), icd_codes != "") |>
-    dplyr::mutate(cond = substr(tolower(icd_codes), 1, !!level_chars),
-                  ym = substr(as.character(admission_date), 1, 7)) |>
-    dplyr::filter(ym >= !!min(keep), ym <= !!max(keep)) |>
-    dplyr::group_by(cond) |>
-    dplyr::summarise(claims_patients = dplyr::n_distinct(national_id),
-                     claims_episodes = dplyr::n_distinct(claim_id)) |>
-    dplyr::collect() |>
+  where <- sprintf("cond <> '' AND cond IS NOT NULL AND status NOT IN ('REJECTED', 'DECLINE') AND ym BETWEEN '%s' AND '%s'", min(keep), max(keep))
+  # one row per condition and patient: earliest claim with a usable county
+  q(sprintf("CREATE TABLE one AS SELECT cond, cr_id, arg_min({'county': county, 'gender': gender, 'age': age}, (CASE WHEN county = '\\N' THEN 1 ELSE 0 END, admission_date, claim_id)) AS f FROM src WHERE %s GROUP BY cond, cr_id", where))
+  cells <- data.table::as.data.table(DBI::dbGetQuery(con, "SELECT cond, f.county AS county, f.gender AS gender, f.age AS age, COUNT(*) AS patients FROM one GROUP BY ALL"))
+  ep <- DBI::dbGetQuery(con, sprintf("SELECT cond, approx_count_distinct(claim_id) AS claims_episodes FROM src WHERE %s GROUP BY cond", where))
+  cells[, `:=`(ck = .ckey(county), sex = data.table::fcase(gender == "female", "female", gender == "male", "male", gender == "other", "intersex", default = "Unknown"),
+    age_group = data.table::fcase(is.na(age) | age < 0 | age > 120, "Unknown", age < 1, "0 - 1", age < 5, "1-4", age >= 80, "80+",
+      default = paste0(5 * (age %/% 5), "-", 5 * (age %/% 5) + 4)))]
+  cells[ck %in% c("n", ""), ck := NA_character_]
+  cells <- cells[, .(patients = sum(as.numeric(patients))), by = .(cond, ck, sex, age_group)]
+  tab <- tibble::as_tibble(cells[, .(claims_patients = sum(patients)), by = cond]) |>
+    dplyr::left_join(ep, by = "cond") |>
     dplyr::mutate(claims_patients_annual = claims_patients * 12 / length(keep),
                   claims_episodes_annual = claims_episodes * 12 / length(keep),
                   claims_months = length(keep), claims_period = paste(min(keep), max(keep), sep = " to "))
-  saveRDS(list(stamp = stamp, tab = tab), BOD_CLAIMS_CACHE); tab
+  out <- list(stamp = stamp, tab = tab, cells = cells); saveRDS(out, BOD_CLAIMS_CACHE); out
 }
+bod_claims <- function(path = "claims data /SHA3.parquet", level_chars = 4) bod_claims_data(path, level_chars)$tab
 
 # Aggregated utilization (12-month unique patients / encounters per ICD-11 code x
 # intervention). Within a condition, patients can overlap across interventions, so
@@ -490,7 +533,7 @@ bod_triangulate <- function(out, claims, util = NULL) {
   if (is.null(claims)) claims <- tibble::tibble(cond = character(), claims_patients_annual = numeric())
   if (!is.null(util)) claims <- dplyr::full_join(claims, util, by = "cond")
   if (is.null(util)) claims$util_patients_lower <- NA_real_
-  adj <- c("M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6", "M5_MOH718")
+  adj <- c("M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6")   # M5_MOH718 excluded from combined figures
   est <- out |> dplyr::filter(metric == "cases") |>
     dplyr::select(icd_code, condition, method, estimate, lower, upper)
   wide <- est |> dplyr::select(-lower, -upper) |>

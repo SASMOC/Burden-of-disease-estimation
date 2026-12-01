@@ -9,11 +9,13 @@ library(data.table)
 library(ggplot2)
 gc()
 # ── Load data ─────────────────────────────────────────────────
-khis_data  <- readRDS("~/Library/CloudStorage/OneDrive-Personal/BoD/data_clean6a.rds")
-population <- readRDS("~/Library/CloudStorage/OneDrive-Personal/BoD/population data.rds")
+khis_data  <- readRDS("data_clean6a.rds")
+
+population <- readRDS("population data.rds")
 # Life expectancy
-lf_table <- fread("/Volumes/D/Methods-for-HTA/Data Source/Life tables/Projected life expectancy.csv") |>
-  dplyr::select(-V1) |>
+# lf_table <- fread("Projected life expectancy.csv") |>
+  lf_table<-readRDS("life expectancy table.rds")|>
+  # dplyr::select(-V1) |>
   mutate(
     county = case_when(
       county == "Elgeyo-Marakwet" ~ "Elgeyo Marakwet",
@@ -182,7 +184,7 @@ plot1 <- ggplot(plot_data_top|>filter(Year<2026), aes(x = as.numeric(as.characte
   scale_color_manual(values = my_colors)
 
 ggsave(plot = plot1,
-       filename = "~/Library/CloudStorage/OneDrive-Personal/BoD/plots/Level1_combined.png",
+       filename = "plots/Level1_combined.png",
        dpi = 300,
        width = 12,
        height = 10)
@@ -221,116 +223,124 @@ top_causes_data <- top_causes_data %>%
                       ordered = TRUE)
   )
 # 2. Create ordered cause_display with proper ranking per group
-library(data.table)
-top_causes_data <- top_causes_data %>%
-  group_by(Level1_std) %>%
-  mutate(
-    overall = sum(total),
-    rank    = dense_rank(desc(overall))
-  ) %>%
-  ungroup() %>%
-  mutate(
-    cause_display = case_when(
-      Level1_std == "Communicable, Maternal, Child, Nutrition" & rank <= top_n[["Communicable, Maternal, Child, Nutrition"]] ~ sprintf("%d. %s", rank, Disease),
-      
-      
-      Level1_std == "Non-communicable" & rank <= top_n[["Non-communicable"]] ~ sprintf("%d. %s", rank, Disease),
-      Level1_std == "Non-communicable" & rank >  top_n[["Non-communicable"]] ~ "Other Non-communicable",
-      
-      Level1_std == "Injury" & rank <= top_n[["Injury"]] ~ sprintf("%d. %s", rank, Disease),
-      
-      
-      TRUE ~ Disease   # fallback — should not happen
-    )
-  )
-  # Get the actual top diseases per group to build nice ordered levels
-top_diseases <- top_causes_data %>%
-  filter(rank <= top_n[Level1_std]) %>%
-  distinct(Level1_std, rank, Disease) %>%
-  mutate(label = sprintf("%d. %s", rank, Disease)) %>%
-  arrange(Level1_std, rank)
-
-
+library(dplyr)
 library(tibble)
-top_n_df <- tibble(
-  Level1_std = names(top_n),
-  n = unlist(top_n)
+library(ggplot2)
+library(RColorBrewer)
+library(scales)
+
+# ── 0. Define top-N per group ───────────────────────────────────────────────
+top_n <- list(
+  "Communicable, Maternal, Child, Nutrition" = 12,
+  "Non-communicable"                         = 8,
+  "Injury"                                   = 3
 )
 
+n_cmnn <- top_n[["Communicable, Maternal, Child, Nutrition"]]
+n_ncd  <- top_n[["Non-communicable"]]
+n_inj  <- top_n[["Injury"]]
+
+# ── 1. Rank by disease-level total within each group ────────────────────────
+top_causes_data <- top_causes_data %>%
+  group_by(Level1_std, Disease) %>%
+  mutate(disease_total = sum(total, na.rm = TRUE)) %>%
+  ungroup() %>%
+  group_by(Level1_std) %>%
+  mutate(rank = dense_rank(desc(disease_total))) %>%
+  ungroup()
+
+# ── 2. Create display labels ─────────────────────────────────────────────────
+top_causes_data <- top_causes_data %>%
+  mutate(
+    cause_display = case_when(
+      Level1_std == "Communicable, Maternal, Child, Nutrition" & rank <= n_cmnn
+      ~ sprintf("%d. %s", rank, Disease),
+      Level1_std == "Communicable, Maternal, Child, Nutrition"
+      ~ "Other CMNN",
+      
+      Level1_std == "Non-communicable" & rank <= n_ncd
+      ~ sprintf("%d. %s", rank, Disease),
+      Level1_std == "Non-communicable"
+      ~ "Other Non-communicable",
+      
+      Level1_std == "Injury" & rank <= n_inj
+      ~ sprintf("%d. %s", rank, Disease),
+      Level1_std == "Injury"
+      ~ "Other Injury",
+      
+      TRUE ~ Disease
+    )
+  )
+
+# ── 3. Build ordered factor levels ───────────────────────────────────────────
 top_diseases <- top_causes_data %>%
-  inner_join(top_n_df, by = "Level1_std") %>%
-  filter(rank <= n) %>%
+  filter(
+    (Level1_std == "Communicable, Maternal, Child, Nutrition" & rank <= n_cmnn) |
+      (Level1_std == "Non-communicable"                         & rank <= n_ncd)  |
+      (Level1_std == "Injury"                                   & rank <= n_inj)
+  ) %>%
   distinct(Level1_std, rank, Disease) %>%
   mutate(label = sprintf("%d. %s", rank, Disease)) %>%
   arrange(Level1_std, rank)
 
-# Build ordered levels: numbered → Other per group
 cmnn_levels <- c(
   top_diseases %>% filter(Level1_std == "Communicable, Maternal, Child, Nutrition") %>% pull(label),
   "Other CMNN"
 )
-
 ncd_levels <- c(
   top_diseases %>% filter(Level1_std == "Non-communicable") %>% pull(label),
   "Other Non-communicable"
 )
-
 inj_levels <- c(
   top_diseases %>% filter(Level1_std == "Injury") %>% pull(label),
   "Other Injury"
 )
 
-cmnn_levels <- c(top_diseases %>% filter(Level1_std == "Communicable, Maternal, Child, Nutrition") %>% pull(label), "Other CMNN")
-ncd_levels  <- c(top_diseases %>% filter(Level1_std == "Non-communicable") %>% pull(label), "Other Non-communicable")
-inj_levels  <- c(top_diseases %>% filter(Level1_std == "Injury") %>% pull(label), "Other Injury")
-
-all_levels <- unique(c(cmnn_levels, ncd_levels, inj_levels))
-
+all_levels <- c(cmnn_levels, ncd_levels, inj_levels)
 
 top_causes_data <- top_causes_data %>%
-  mutate(
-    cause_display = factor(cause_display, levels = all_levels, ordered = FALSE)
-  )
-top_causes_data <- top_causes_data %>%
-  mutate(
-    cause_display = case_when(
-      Level1_std == "Communicable, Maternal, Child, Nutrition" & rank <= top_n_df$n[top_n_df$Level1_std == "Communicable, Maternal, Child, Nutrition"] ~ sprintf("%d. %s", rank, Disease),
-      Level1_std == "Communicable, Maternal, Child, Nutrition" & rank >  top_n_df$n[top_n_df$Level1_std == "Communicable, Maternal, Child, Nutrition"] ~ "Other CMNN",
-      Level1_std == "Non-communicable" & rank <= top_n_df$n[top_n_df$Level1_std == "Non-communicable"] ~ sprintf("%d. %s", rank, Disease),
-      Level1_std == "Non-communicable" & rank >  top_n_df$n[top_n_df$Level1_std == "Non-communicable"] ~ "Other Non-communicable",
-      Level1_std == "Injury" & rank <= top_n_df$n[top_n_df$Level1_std == "Injury"] ~ sprintf("%d. %s", rank, Disease),
-      Level1_std == "Injury" & rank >  top_n_df$n[top_n_df$Level1_std == "Injury"] ~ "Other Injury",
-      TRUE ~ Disease
-    )
-  ) %>%
-  mutate(cause_display = factor(cause_display, levels = all_levels))
-# 3. Define separate color palettes
-library(RColorBrewer)
+  mutate(cause_display = factor(cause_display, levels = all_levels, ordered = FALSE))
 
-cols_cmnn <- brewer.pal(9, "Reds")[c(3,4,5,6,7,8,9,2)]   # 8 reds + darker for other if needed
-cols_ncd  <- brewer.pal(9, "Blues")[c(3:9,2,8)]           # try to get 13 distinct-ish blues
-cols_inj  <- brewer.pal(5, "Greens")[c(3,4,5,2)]          # 4 greens
+# ── 4. Build colour palettes ─────────────────────────────────────────────────
+cols_cmnn <- colorRampPalette(brewer.pal(9, "Reds"))(n_cmnn + 1)
+cols_ncd  <- colorRampPalette(brewer.pal(9, "Blues"))(n_ncd  + 1)
+cols_inj  <- colorRampPalette(brewer.pal(9, "Greens"))(n_inj + 1)
 
-# Build named vector in the exact order of cause_display levels
+lvls <- levels(top_causes_data$cause_display)
+
 color_map <- c(
-  setNames(cols_cmnn[1:top_n[["Communicable, Maternal, Child, Nutrition"]]], 
-           levels(top_causes_data$cause_display)[1:top_n[["Communicable, Maternal, Child, Nutrition"]]]),
+  # CMNN top N
+  setNames(cols_cmnn[1:n_cmnn],   lvls[1:n_cmnn]),
+  # Other CMNN
+  setNames(cols_cmnn[n_cmnn + 1], "Other CMNN"),
   
-  setNames(cols_ncd[1:top_n[["Non-communicable"]]], 
-           levels(top_causes_data$cause_display)[(top_n[["Communicable, Maternal, Child, Nutrition"]]+2):(top_n[["Communicable, Maternal, Child, Nutrition"]]+1+top_n[["Non-communicable"]])]),
-  setNames(cols_ncd[length(cols_ncd)], "Other Non-communicable"),
+  # NCD top N
+  setNames(cols_ncd[1:n_ncd],     lvls[(n_cmnn + 2):(n_cmnn + 1 + n_ncd)]),
+  # Other NCD
+  setNames(cols_ncd[n_ncd + 1],   "Other Non-communicable"),
   
-  setNames(cols_inj[1:top_n[["Injury"]]], 
-           levels(top_causes_data$cause_display)[(length(cols_cmnn)+length(cols_ncd)+2):length(levels(top_causes_data$cause_display))-1]),
-  setNames(cols_inj[length(cols_inj)], "Other Injury")
+  # Injury top N
+  setNames(cols_inj[1:n_inj],     lvls[(n_cmnn + n_ncd + 3):(n_cmnn + n_ncd + 2 + n_inj)]),
+  # Other Injury
+  setNames(cols_inj[n_inj + 1],   "Other Injury")
 )
 
-# 4. Plot ── very similar to reference
-p <- ggplot(top_causes_data|>filter(Gender%in%c("male","female")), aes(x = AgeGroup, y = total, fill = cause_display)) +
+# ── 5. Plot ──────────────────────────────────────────────────────────────────
+p <- ggplot(
+  top_causes_data %>% filter(Gender %in% c("male", "female")),
+  aes(x = AgeGroup, y = total, fill = cause_display)
+) +
   geom_col(position = "stack", width = 0.85) +
-  facet_grid(Gender ~ ., switch = "y", labeller = labeller(Gender = c(Female = "female", Male = "male"))) +
+  facet_grid(
+    Gender ~ .,
+    switch   = "y",
+    labeller = labeller(Gender = c(female = "Female", male = "Male"))
+  ) +
   scale_fill_manual(values = color_map, name = NULL) +
-  scale_y_continuous(labels = scales::comma, expand = expansion(mult = c(0, 0.05))) +
+  scale_y_continuous(
+    labels = scales::comma,
+    expand = expansion(mult = c(0, 0.05))
+  ) +
   labs(
     title    = "Burden of Disease by Age and Gender (2022–2025)",
     subtitle = "Top causes within CMNN, NCDs and Injuries – others grouped",
@@ -340,14 +350,14 @@ p <- ggplot(top_causes_data|>filter(Gender%in%c("male","female")), aes(x = AgeGr
   ) +
   theme_minimal(base_size = 14) +
   theme(
-    legend.position = "right",
-    legend.text      = element_text(size = 10, margin = margin(b = 2)),
-    legend.key.height = unit(0.9, "lines"),
-    legend.key.width  = unit(0.6, "lines"),
-    axis.text.x      = element_text(angle = 45, hjust = 1, vjust = 1, size = 10),
-    axis.text.y      = element_text(size = 11),
-    strip.text       = element_text(face = "bold", size = 14),
-    strip.background = element_rect(fill = "grey95"),
+    legend.position    = "right",
+    legend.text        = element_text(size = 10, margin = margin(b = 2)),
+    legend.key.height  = unit(0.9, "lines"),
+    legend.key.width   = unit(0.6, "lines"),
+    axis.text.x        = element_text(angle = 45, hjust = 1, vjust = 1, size = 10),
+    axis.text.y        = element_text(size = 11),
+    strip.text         = element_text(face = "bold", size = 14),
+    strip.background   = element_rect(fill = "grey95"),
     panel.grid.major.x = element_blank(),
     panel.grid.minor   = element_blank(),
     plot.title.position = "plot"
@@ -357,7 +367,7 @@ p <- ggplot(top_causes_data|>filter(Gender%in%c("male","female")), aes(x = AgeGr
 print(p)
 
 # Save
-ggsave("~/Library/CloudStorage/OneDrive-Personal/BoD/plots/top_causes_age_gender_numbered_legend.png",
+ggsave("plots/top_causes_age_gender_numbered_legend.png",
        plot = p, width = 16, height = 11, dpi = 320)
 
 
@@ -417,14 +427,14 @@ khis_df <- khis_data2a |>
   )
 ## Read The TIBU data
 
-tibudata<-readRDS("~/Library/CloudStorage/OneDrive-Personal/BoD/tibu-data.rds")|>
+tibudata<-readRDS("tibu-data.rds")|>
   dplyr::select(- `Health Facility` )|>
   mutate(Disease="Tuberculosis")
 
 
 ## HIV DATA NASCOP nssdc
 
-hiv_df<-vroom::vroom("~/Downloads/merged_data.csv")|>
+hiv_df<-vroom::vroom("merged_data.csv")|>
   janitor::clean_names()|>
   filter(year_diagnosis_clean>2021)
 dim(
@@ -450,7 +460,7 @@ cat("The cases distributed by year were:\n",
 
 ## To get the Keph Level we can get from CENSUS 2023 for facilities
 library(stringr)
-khfa_data<-vroom::vroom("/Volumes/D/Immunization_estimations/Inputs/khfa_data.csv")|>
+khfa_data<-vroom::vroom("khfa_data.csv/khfa_data.csv")|>
   
   dplyr::select(kmfl,county,sub_county,keph_level,facility) |>
   
@@ -755,12 +765,50 @@ View(df_hiv)
 #   )
 
 # ── Subset diseases for model fitting ─────────────────────────
-diseases_to_fit <- c("Asthma", "Tuberculosis", "Diabetes mellitus")
+diseases_to_fit <- c("Asthma", "Tuberculosis", "Diabetes mellitus"
+                      ,"Sickle cell disorders or other haemoglobinopathies",
+                     "Preterm labour or delivery","Essential hypertension","Pulmonary hypertension","Neonatal hypertension","Gestational oedema or proteinuria without hypertension","Persistent pulmonary hypertension of the newborn",
+                      ,"Chronic rheumatic heart disease, unspecified",
+                     "Other specified chronic rheumatic heart disease",
+                     "Stroke not known if ischaemic or haemorrhagic","Venous thromboembolism","Pulmonary thromboembolism",
+                     ""
+                     )
 
 khis_model_df <- khis_df |>
-  filter(Disease %in% diseases_to_fit)                                     # ✅ drop unused factor levels
+  filter(Disease %in% diseases_to_fit)|>                                     # ✅ drop unused factor levels
+mutate(Disease=case_when(Disease%in%c("Sickle cell disorders or other haemoglobinopathies")~"sickle cell",
+                         Disease%in%c("Essential hypertension",
+                                      "Pulmonary hypertension",
+                                      "Neonatal hypertension",
+                                      "Gestational oedema or proteinuria without hypertension",
+                                      "Persistent pulmonary hypertension of the newborn")~"hypertension",
+                         Disease%in%c("Chronic rheumatic heart disease, unspecified",
+                                      "Other specified chronic rheumatic heart disease")~"RHD",
+                         Disease%in%c( "Stroke not known if ischaemic or haemorrhagic")~'Stroke',
+                         Disease%in%c("Venous thromboembolism","Pulmonary thromboembolism")~"VTE",
+                         TRUE~Disease
+                         ),
+       
+       
+       Reporting = case_when(
+               FacilityLevel == 6 ~ 1.0,   # mortality-heavy, low morbidity reporting
+               FacilityLevel == 5 ~ 0.85,
+               FacilityLevel == 4 ~ 0.425,
+               FacilityLevel == 3 ~ 0.12,
+               FacilityLevel == 2 ~ 0.01,
+               TRUE                 ~ 0.50),
+       Reporting=as.numeric(Reporting),
+       Year_scaled  = as.numeric(scale(Year)) 
+       )
+
 
 dim(khis_model_df)
+str(khis_model_df
+    )
+# Acute kidney disease
+
+
+
 
 # ── Model formula ──────────────────────────────────────────────
 formula <- bf(
@@ -798,7 +846,7 @@ fit <- brm(
   prior    = priors,
   control  = list(adapt_delta = 0.97,              # ✅ higher — multilevel needs this
                   max_treedepth = 12),
-  file     = "~/Library/CloudStorage/OneDrive-Personal/BoD/model/fit"                    # ✅ cache model — avoids refitting
+  file     ="~/Library/Mobile Documents/com~apple~CloudDocs/Burden-of-disease-estimation/BoD/model/fit"                    # ✅ cache model — avoids refitting
 )
 
 # ── Model diagnostics ──────────────────────────────────────────

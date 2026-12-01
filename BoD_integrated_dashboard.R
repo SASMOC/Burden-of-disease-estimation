@@ -57,8 +57,11 @@ select <- dplyr::select; rename <- dplyr::rename; filter <- dplyr::filter   # (M
 
 COUNT_M   <- c("cases", "deaths", "yll", "yld", "dalys")
 ADJ_M     <- c("M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6", "M5_MOH718", "Bayesian")
+# methods that enter the Consensus; M5_MOH718 is reported on its own but left out (national rates stand in for
+# missing county reporting rates, which inflates its totals)
+CONS_M    <- setdiff(ADJ_M, "M5_MOH718")
 ALL_M     <- c("Unadjusted", "M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6",
-               "M5_MOH718", "Bayesian", "Consensus")
+               "M5_MOH718", "Bayesian", "Consensus", "Triangulated")
 t_start <- Sys.time(); say <- function(...) cat(format(Sys.time(), "%H:%M:%S"), "|", ..., "\n")
 
 # =============================================================================
@@ -81,7 +84,7 @@ cnty_name <- setNames(counties$county, counties$ck)
 say("2/8 consensus method")
 E <- as.data.table(CT$est)
 for (m in paste0(COUNT_M, rep(c("_lo", "_hi"), each = length(COUNT_M)))) if (!m %in% names(E)) E[[m]] <- NA_real_
-adj <- E[method %in% ADJ_M]
+adj <- E[method %in% CONS_M]
 cons <- adj[, {
   o <- list()
   for (m in COUNT_M) {
@@ -94,7 +97,7 @@ cons <- adj[, {
 E <- rbindlist(list(E, cons), use.names = TRUE, fill = TRUE)
 # Bayesian rolled-up version uses the consensus of the classical methods for conditions with no Bayesian fit
 bay_have <- unique(E[method == "Bayesian", .(cond, ck)])[, has_b := TRUE]
-cl_cons <- E[method %in% setdiff(ADJ_M, "Bayesian"), {
+cl_cons <- E[method %in% setdiff(CONS_M, "Bayesian"), {
   o <- list(); for (m in COUNT_M) { v <- get(m); o[[m]] <- if (any(!is.na(v))) median(v, na.rm = TRUE) else NA_real_ }; o
 }, by = .(cond, ck)][, method := "Bayesian"]
 cl_cons <- merge(cl_cons, bay_have, by = c("cond", "ck"), all.x = TRUE)[is.na(has_b)][, has_b := NULL]
@@ -156,7 +159,7 @@ bmod <- unique(CT$est$cond[CT$est$method == "Bayesian"])
 bcov <- bcov[, .(bayes_cov = sum(cases[cond %in% bmod]) / max(sum(cases), 1)), by = node]
 
 # per-year consensus series (feeds the forecast)
-cyc <- as.data.table(CYC)[method %in% setdiff(ADJ_M, "Bayesian")]
+cyc <- as.data.table(CYC)[method %in% setdiff(CONS_M, "Bayesian")]
 cyc <- cyc[, .(cases = median(cases), deaths = median(deaths), yll = median(yll)), by = .(cond, ck, Year)]
 yld_dw <- REF$dw[cyc$cond]; cyc[, `:=`(yld = cases * yld_dw)]
 cyc_cond <- data.table::copy(cyc)      # condition x county x year (adjusted); used by the landing page
@@ -218,6 +221,22 @@ knbs <- tryCatch({
        note = "Registered deaths by certified cause (CRVS, facility and community), annualised over the available years. 'Adjusted' divides by the national registration completeness (registered / expected deaths, 2024). Cause labels are coarse (e.g. Cancer, Other causes), so only broad causes compare cleanly.")
 }, error = function(e) { say("   KNBS source skipped:", conditionMessage(e)); NULL })
 
+# ---- Triangulated figure: Consensus, raised wherever another source is higher ----
+say("   triangulated figure (higher of Consensus and external sources)")
+source("R/14_triangulate_floor.R")
+programme <- list()
+for (nm in c("Tuberculosis", "HIV/AIDS")) { k <- cause_key_of(nm)
+  if (!is.null(ext[[k]])) programme[[nm]] <- list(node = k, value = ext[[k]]$value, source = if (nm == "Tuberculosis") "TB notifications" else "HIV programme register") }
+claims_cells <- tryCatch(bod_claims_data()$cells, error = function(e) { say("   claims by county skipped:", conditionMessage(e)); NULL })
+TF <- bod_triangulate_floor(E, tri, programme, if (is.null(knbs)) list() else knbs$nodes, as.data.frame(cond_node), gbd, as.data.table(REF$popck),
+                            claims_cells = claims_cells, dw = REF$dw)
+E <- rbindlist(list(E, TF$est), use.names = TRUE, fill = TRUE)
+R_est <- rbindlist(list(R_est, roll(E[method == "Triangulated"], c("ck", "method"))), use.names = TRUE, fill = TRUE)
+fwrite(TF$log[, name := fifelse(level == "condition", unname(REF$names[id]), gbd$cause_name[match(id, gbd$cause_key)])], "Outputs/bod_triangulation_applied.csv")
+tt <- E[method %in% c("Consensus", "Triangulated"), .(cases = sum(cases, na.rm = TRUE), deaths = sum(deaths, na.rm = TRUE)), by = method]
+say(sprintf("   Consensus -> Triangulated: cases %s -> %s | deaths %s -> %s", format(round(tt$cases[tt$method == "Consensus"]), big.mark = ","), format(round(tt$cases[tt$method == "Triangulated"]), big.mark = ","),
+    format(round(tt$deaths[tt$method == "Consensus"]), big.mark = ","), format(round(tt$deaths[tt$method == "Triangulated"]), big.mark = ",")))
+
 # =============================================================================
 # 5. COVARIATES: KDHS 2022 + mini-KDHS 2025-26 (county) ------------------------
 # =============================================================================
@@ -257,11 +276,11 @@ cov_at <- function(t, scenario) {          # county x 4 covariates at decimal ye
 # =============================================================================
 say("6/8 forecast", max(years) + 1, "-", max(years) + CFG$forecast_h)
 fyears <- max(years) + seq_len(CFG$forecast_h); H <- CFG$forecast_h; S <- CFG$n_draws
-# population by county-year, projected log-linearly
+# population by county-year: KNBS projections for the estimation years and the forecast years
 popck <- as.data.table(REF$popck)
-pop_proj <- function(ck_) { p <- popck[ck == ck_ & Year %in% years][order(Year)]
-  g <- if (nrow(p) >= 2) coef(lm(log(population) ~ Year, p))[2] else 0
-  c(setNames(p$population, p$Year), setNames(tail(p$population, 1) * exp(g * seq_len(H)), fyears)) }
+pop_proj <- function(ck_) { yy <- c(years, fyears); p <- popck[ck == ck_]; v <- p$population[match(yy, p$Year)]
+  if (anyNA(v)) stop("KNBS projected population missing for ", ck_, " in ", paste(yy[is.na(v)], collapse = ", "))
+  setNames(v, yy) }
 POP <- t(sapply(counties$ck, pop_proj)); colnames(POP) <- c(years, fyears)
 cov_hist <- map(years, \(y) cov_at(y + 0.5, "frozen"))
 cov_fc <- list(frozen = map(fyears, \(y) cov_at(y + 0.5, "frozen")), trend = map(fyears, \(y) cov_at(y + 0.5, "trend")))
@@ -462,6 +481,11 @@ source("R/11_flow_figures.R")
 story <- bod_story(years, counties, cyc_cond, CYC, vapply(cond_json, `[[`, "", "code"))
 source("R/12_profile_data.R")
 profile <- bod_profile(years, counties)      # Overview animation
+source("R/13_detail_table.R")                # county x year x age x sex x condition, all metrics (local only)
+gbd_by_cond <- unique(fread("Outputs/bod_condition_national_all_metrics.csv", select = c("cond", "gbd_cause")))
+invisible(bod_detail(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond),
+                     tri = if (is.null(claims_cells)) NULL else list(est = TF$est, consensus = E[method == "Consensus", .(cond, ck, cases, deaths, yll)], cells = claims_cells)))
+invisible(bod_detail_bayes(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond)))
 say("   step7: # triangulation per node")
 # triangulation per node
 tri_json <- if (is.null(tri_node)) list() else
@@ -484,6 +508,8 @@ counties_json <- tibble(ck = counties$ck, name = counties$county, pop = round(av
                         cx = round(cent_xy[, 1], 1), cy = round(cent_xy[, 2], 1)) |>
   left_join(COV, by = "ck") |> mutate(across(where(is.numeric), \(x) round(x, 3)))
 hist_pop <- POP; pop_json <- lapply(seq_len(NCO), \(i) round(POP[i, ])); names(pop_json) <- counties$ck
+source("R/15_ihme.R")                       # IHME GBD estimates, for comparison only
+ihme <- tryCatch(bod_ihme(years, gbd, counties), error = function(e) { say("   IHME comparison skipped:", conditionMessage(e)); NULL })
 say("   step7: payload <- list(")
 payload <- list(
   meta = list(fit_years = fit_years, updated = format(Sys.time(), "%Y-%m-%d %H:%M"), window = REF$window, years = years, fyears = fyears,
@@ -494,7 +520,7 @@ payload <- list(
                 frozen = "Covariates held at mini-KDHS 2025-26 values.",
                 trend = sprintf("2022 to 2025-26 county change continues, damped x%.1f per year, bounded 0-100%%.", CFG$trend_damping))),
   counties = counties_json, nodes = meta_nodes, est = est_json, hist = hist_json, fc = fc_json,
-  coef = FC_COEF, cond = cond_json, tri = tri_json, ext = ext, knbs = knbs, story = story, profile = profile, pop = pop_json, avgpop = as.list(setNames(round(avgpop), counties$ck)))
+  ihme = ihme, coef = FC_COEF, cond = cond_json, tri = tri_json, ext = ext, knbs = knbs, story = story, profile = profile, pop = pop_json, avgpop = as.list(setNames(round(avgpop), counties$ck)))
 
 # =============================================================================
 # 8. WRITE OUTPUTS: dashboard + tidy tables ------------------------------------

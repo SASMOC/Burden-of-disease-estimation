@@ -23,7 +23,7 @@ my_colors <- c(
 # =========================== =========================== =========================== =========================== =========================== ===========================
 # READING DATA FOR TIBU Kirinyaga county
 # =========================== =========================== =========================== =========================== =========================== ===========================
-kirinyaga_data<-read_excel("~/Library/CloudStorage/OneDrive-Personal/BoD/DSTB_Register_20260219_No_Patient_Name.xlsx")|>
+kirinyaga_data<-read_excel("DSTB_Register_20260219_No_Patient_Name.xlsx")|>
   mutate(number=1)|>
   mutate(
     # Extract years: look for digits followed by Y
@@ -297,6 +297,7 @@ ggplot(kirinyaga_pyramid,
     axis.text.y = element_text(size = 16),
     
   )
+
 ggsave("~/OneDrive/TIBU output/kirinyaga_tb_age_distribution.png", width = 10, height = 13)
 
 
@@ -2275,7 +2276,7 @@ kir_subcounty_sum<-kirinyaga_data |>
 ### Read the shape file for the subcounty admin 2 in kenya
 library(sf)
 library(ggmagnify)
-kenya_sh<-st_read("~/Library/CloudStorage/OneDrive-Personal/BoD/ken_admin_boundaries.shp/ken_admin2.shp")
+kenya_sh<-st_read("ken_admin_boundaries.shp/ken_admin2.shp")
 kirinyaga <- kenya_sh |>
   filter(adm1_name == "Kirinyaga")
 kirinyaga$adm2_name <-dplyr:: recode(
