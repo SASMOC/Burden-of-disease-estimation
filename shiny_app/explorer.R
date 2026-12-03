@@ -147,13 +147,13 @@ ex_layout <- function(p, xt = "", yt = "", ...) plotly::layout(p, font = list(si
 explorer_ui <- function() {
   layout_sidebar(
     sidebar = sidebar(width = 330,
-      selectInput("ex_method", "Method", EX_METHODS, "Consensus"),
+      selectInput("ex_method", "Method", EX_METHODS, "Triangulated"),
       selectInput("ex_metric", "Metric (map, charts, trends)", EX_METRICS, "cases"),
       selectizeInput("ex_counties", "County", NULL, multiple = TRUE, options = list(placeholder = "All counties")),
       checkboxGroupInput("ex_years", "Year", 2022:2025, 2022:2025, inline = TRUE),
       selectizeInput("ex_ages", "Age group", EX_AGES, multiple = TRUE, options = list(placeholder = "All ages")),
       selectizeInput("ex_sexes", "Sex", EX_SEXES, multiple = TRUE, options = list(placeholder = "All")),
-      selectizeInput("ex_causes", "GBD cause", NULL, multiple = TRUE, options = list(placeholder = "All causes")),
+      selectizeInput("ex_causes", "Cause", NULL, multiple = TRUE, options = list(placeholder = "All causes")),
       selectizeInput("ex_conds", "Condition (ICD-11)", NULL, multiple = TRUE, options = list(placeholder = "All conditions")),
       checkboxInput("ex_suppress", "Hide values based on fewer than 5 records", TRUE),
       helpText("Counts are yearly averages of the selected years. Rates use KNBS projected population. Bayesian has county and condition only: no year, age or sex. Triangulated adds SHA claims (county, age, sex) and other sources to Consensus. Consensus is about 0.1% below the dashboard, which also counts model estimates for places with no records. Confidential: hidden values can sometimes be worked out from totals.")),
@@ -177,7 +177,7 @@ explorer_ui <- function() {
           "County (up to 6)" = "county", "Condition (up to 6)" = "condition"), inline = TRUE),
         plotly::plotlyOutput("ex_trend", height = "480px"),
         uiOutput("ex_records"),
-        helpText("Observed years only. A change over time can reflect changes in reporting or coverage as well as in disease. The forecast to 2030 is on the Dashboard tab."))
+        helpText("Observed years only. A change over time can reflect changes in reporting or coverage as well as in disease. Projections are on the Forecast to 2035 tab."))
     ))
 }
 
@@ -200,7 +200,7 @@ explorer_server <- function(input, output, session, version) {
     d <- dat()
     updateSelectizeInput(session, "ex_causes", choices = sort(unique(d$gbd_cause)), selected = isolate(input$ex_causes), server = TRUE)
   })
-  # the condition list follows the chosen GBD causes
+  # the condition list follows the chosen causes
   observe({
     d <- dat(); cs <- input$ex_causes
     ch <- sort(unique(if (length(cs)) d$condition[d$gbd_cause %in% cs] else d$condition))
@@ -236,7 +236,7 @@ explorer_server <- function(input, output, session, version) {
   output$ex_bayes <- renderUI(if (identical(input$ex_method, "Bayesian")) div(class = "alert alert-info py-2 mb-2",
     "Bayesian: yearly averages by county and condition only. The year, age and sex filters and breakdowns do not apply. Where no model was fitted for a county and condition, the figure is the classical consensus."))
   output$ex_tri <- renderUI(if (isTRUE(input$ex_method == "Triangulated")) div(class = "alert alert-info py-2 mb-2",
-    "Triangulated: Consensus raised where SHA claims or another source is higher. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
+    "Triangulated: Consensus raised where SHA claims or another source is higher. TB cases follow programme notifications exactly (TIBU register where available, e.g. Kirinyaga), and HIV cases are people living with HIV, set to the national figure. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
   output$ex_note <- renderUI({
     x <- ex_filter(dat(), filt())
     if (!nrow(x) || sum(x$cases) <= 0) return(NULL)

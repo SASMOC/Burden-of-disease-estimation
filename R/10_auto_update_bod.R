@@ -191,7 +191,7 @@ bod_classical <- function(rec, r, years) {
   all <- data.table::rbindlist(list(
     mk("Unadjusted", 1), mk("M1_Facility", w_fac), mk("M2_Catchment", w_cat),
     mk("M3_BedCapacity", w_bed), mk("M1b_Level4_6", w_l46), mk("M5_MOH718", w_718)))
-  all[, v := data.table::fifelse(is.na(w) | w == 0, 0, round(cases / w))]
+  all[, v := round(cases / bod_w(w))]
   all[, yll := data.table::fifelse(mode == "Mortality", v * data.table::fcoalesce(le, 0), 0)]
   # county x year series (feeds the county tables and the forecast), then annual averages
   cy <- all[mode %in% c("Morbidity", "Mortality"), .(cases = sum(v[mode == "Morbidity"]), deaths = sum(v[mode == "Mortality"]),
@@ -336,7 +336,7 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
     dplyr::left_join(sf::st_drop_geometry(shp)[, c("ck", "idx")], by = "ck") |>
     dplyr::left_join(r$popcell, by = c("ck", "Year", "age_band")) |> dplyr::filter(!is.na(population), population > 0)
   rec_w <- rec |> dplyr::left_join(r$w_fac, by = c("county", "keph_level_name" = "Keph level")) |>
-    dplyr::mutate(w_case = safe_div(1, weights_by_facility), ck = .ckey(county), age_band = .age_band(age_group)) |>
+    dplyr::mutate(w_case = 1 / bod_w(weights_by_facility), ck = .ckey(county), age_band = .age_band(age_group)) |>
     dplyr::filter(!is.na(age_band), ck %in% shp$ck)
   inp <- list(years = years, grid = grid,
               morb_or_mort = list(morb = dplyr::filter(rec_w, mode == "Morbidity"),

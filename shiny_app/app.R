@@ -1,5 +1,5 @@
 # =============================================================================
-# Kenya Burden of Disease - Shiny app
+# Kenya Burden of Diseases - Shiny app
 #   From the project folder:  shiny::runApp("shiny_app", launch.browser = TRUE)
 # Needs the files written by run_bod.R (dashboard/ and Outputs/).
 #   Dashboard    : the full interactive dashboard
@@ -69,19 +69,21 @@ TEXT_CSS <- "
   .leaflet-container, .leaflet-tooltip { font-size: 15px; }
 "
 
+source(if (file.exists("forecast.R")) "forecast.R" else file.path(ROOT, "shiny_app", "forecast.R"), local = TRUE)
 ui <- page_navbar(
-  title = "Kenya Burden of Disease",
+  title = "Kenya Burden of Diseases",
   theme = bs_theme(version = 5, primary = "#084887", secondary = "#27aae1", warning = "#fe7501", "font-size-base" = "1.0625rem"),
   header = tags$head(tags$style(HTML(TEXT_CSS))),
   navbar_options = navbar_options(bg = "#084887", theme = "dark"),
   fillable = c("Dashboard", "Distribution explorer"),
   nav_panel("Dashboard", uiOutput("dash", fill = TRUE)),
   nav_panel("Distribution explorer", explorer_ui()),
+  nav_panel("Forecast to 2035", forecast_ui()),
   nav_panel("Data tables",
     layout_sidebar(
       sidebar = sidebar(
         radioButtons("level", "Level", c("National" = "nat", "County" = "cty", "County, year, age and sex" = "det")),
-        selectInput("method", "Method", METHOD_LEVELS, "Consensus"),
+        selectInput("method", "Method", METHOD_LEVELS, "Triangulated"),
         conditionalPanel("input.level == 'cty'", selectInput("county", "County", "All counties")),
         conditionalPanel("input.level == 'det'",
           selectInput("dcounty", "County", "All"), selectInput("dyear", "Year", "All"),
@@ -96,6 +98,7 @@ ui <- page_navbar(
 )
 
 server <- function(input, output, session) {
+  forecast_server(input, output, session, P("Outputs", "bod_trend_2022_2035.parquet"))
   version <- reactiveVal(as.numeric(file.mtime(P("dashboard", "index.html"))))
 
   explorer_server(input, output, session, version)
@@ -119,7 +122,7 @@ server <- function(input, output, session) {
   # Bayesian is listed in the detailed table once a refit has saved its year and age results
   observeEvent(list(input$level, version()), {
     ch <- if (input$level == "det" && !file.exists(BAY_FILE)) setdiff(METHOD_LEVELS, "Bayesian") else METHOD_LEVELS
-    updateSelectInput(session, "method", choices = ch, selected = if (isTRUE(input$method %in% ch)) input$method else "Consensus")
+    updateSelectInput(session, "method", choices = ch, selected = if (isTRUE(input$method %in% ch)) input$method else "Triangulated")
   })
   # Bayesian has six age bands and no sex split
   observeEvent(list(input$method, input$level), {
@@ -127,6 +130,9 @@ server <- function(input, output, session) {
     updateSelectInput(session, "dage", choices = c("All", if (b) BAY_AGES else AGES))
     updateSelectInput(session, "dsex", choices = if (b) c("All") else c("All", "female", "male", "intersex", "Unknown"))
   }, ignoreInit = TRUE)
+
+  # column heading shown in the table and in downloads
+  public_names <- function(d) setnames(copy(d), "gbd_cause", "cause", skip_absent = TRUE)
 
   search_rows <- function(d, code) {
     q <- tolower(trimws(input$find))
@@ -150,12 +156,13 @@ server <- function(input, output, session) {
   })
   output$tbl <- DT::renderDT({
     d <- filtered()
+    d <- public_names(d)
     DT::datatable(d, rownames = FALSE, filter = "none", options = list(pageLength = 20, scrollX = TRUE, dom = "tip")) |>
       DT::formatRound(setdiff(names(d)[vapply(d, is.numeric, TRUE)], c("year", "records")), 1)
   }, server = TRUE)
   output$dl <- downloadHandler(
     filename = function() sprintf("bod_%s_%s_%s.csv", input$level, input$method, Sys.Date()),
-    content = function(file) fwrite(filtered(), file))
+    content = function(file) fwrite(public_names(filtered()), file))
 
   # ---- update ---------------------------------------------------------------
   output$update_ui <- renderUI({

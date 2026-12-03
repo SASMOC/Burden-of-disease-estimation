@@ -39,17 +39,29 @@ SOURCES <- c(
   "Service utilisation"        = "Aggregated_utilization_data_Jul2025-Jun2026-services.xlsx",
   "TB notifications (KHIS)"    = "TB_data_khis aggregate.csv",
   "HIV programme"              = "HIV_data/county_hiv_burden.csv",
+  "TIBU TB register"           = "DSTB_Register_20260219_No_Patient_Name.xlsx",
+  "Triangulation national figures" = "config/triangulation_anchors.csv",
+  "Programme aggregate sources" = "config/programme_sources.csv",
+  "KHIS aggregates (malaria etc.)" = "khis_aggregates.csv",
+  "KHIS county summary (asthma, diabetes, hypertension)" = "diabetes_htn/county-summary-data.csv",
+  "KHIS epilepsy aggregate" = "Data for analysis HBTAP/Epilepsy.csv",
+  "Raise-only sources list"    = "config/floor_sources.csv",
+  "Excluded figures list"      = "config/triangulation_exclusions.csv",
+  "SHA renal claims report"    = "claims data /SHA-16_Renal_by_Intervention_County_Year_Gender_Age.xlsx",
+  "SHA surgical claims report" = "claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx",
+  "KHIS cancer aggregate"      = "Cancer_types reported_KHIS_aggregate.xls",
   "KNBS deaths by cause"       = "Causes of death in kenya.csv",
   "KNBS completeness"          = "Cache/knbs_county_completeness_2024.rds",
   "Vital statistics deaths"    = "deaths_crvs.rds",
   "IHME GBD estimates"         = "merged_gbd_data.csv",
   "IHME GBD cancers"           = "IHME_GBD_cancer_deaths_Kenya_2021.xlsx",
   "KNBS cause map"             = "config/knbs_cause_map.csv",
+  "Official deaths, national"  = "config/knbs_deaths_national.csv",
+  "Official deaths by county"  = "config/knbs_registered_deaths_county.csv",
   "KDHS 2022 covariates"       = "SAE/Kenya_Admin_1_cov_template.csv",
   "mini-KDHS 2025-26"          = "khis-vs-mkdhs-comparison/MKDHS_2025-26_appendixB_all_indicators.csv",
   "Facility weights"          = "Data for analysis HBTAP/Burden of Disease Analysis - facilityweights.csv",
   "MOH 718 reporting rate"    = "MOH 718 reporting rate.csv",
-  "National life expectancy"  = "config/life_expectancy_national.csv",
   "KNBS projected population" = "config/knbs_population_projection.csv",
   "2019 census"               = "config/census2019_county_age_sex.csv",
   "Disability weights"         = "config/disability_weights.csv",
@@ -71,7 +83,7 @@ new_files <- inbox[!paste(basename(inbox), inbox_sig) %in% paste(names(man$files
 
 src_sig <- setNames(sig(SOURCES), names(SOURCES))
 changed <- names(SOURCES)[is.na(man$sources[names(SOURCES)]) | man$sources[names(SOURCES)] != src_sig]
-code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
+code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/16_programme_sources.R", "R/17_analyzed_export.R", "R/18_forecast_2035.R", "R/19_burden_workbook.R", "R/22_forecast_intervals.R", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
 code_sig <- setNames(sig(code_files), code_files)
 code_changed <- !identical(code_sig, man$code)
 

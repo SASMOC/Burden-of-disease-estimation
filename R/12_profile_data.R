@@ -11,7 +11,6 @@ PF_METHODS <- c("Unadjusted", "M1_Facility", "M2_Catchment", "M3_BedCapacity",
                 "M1b_Level4_6", "M5_MOH718", "Consensus")
 PF_CENSUS <- "config/census2019_county_age_sex.csv"
 PF_LT     <- "Cache/cema_life_table.rds"
-PF_E0     <- "config/life_expectancy_national.csv"
 
 # 2019 Kenya Population and Housing Census, Vol III Table 2.3 (via rKenyaCensus), kept as a CSV
 pf_census <- function() {
@@ -120,24 +119,6 @@ bod_profile <- function(years, counties) {
     }
   }
 
-  # Anchor to the national life expectancy at birth in PF_E0 (if present): every county and age value of a
-  # sex is scaled by the same ratio, so the CEMA county pattern is kept and Kenya equals the national figure.
-  e0_info <- NULL
-  if (file.exists(PF_E0)) {
-    nat <- utils::read.csv(PF_E0)
-    ss_i <- match(nat$sex, c("female", "male")); stopifnot(setequal(ss_i, 1:2), all(is.finite(nat$e0)))
-    before <- vapply(1:2, function(ss) mean(le0[ss, KE, ]), 0)
-    for (i in seq_along(ss_i)) for (j in seq_along(years)) {
-      ss <- ss_i[i]; ratio <- nat$e0[i] / le0[ss, KE, j]
-      le0[ss, , j] <- le0[ss, , j] * ratio; le[, ss, , j] <- le[, ss, , j] * ratio
-    }
-    e0_info <- list(female = nat$e0[ss_i == 1], male = nat$e0[ss_i == 2], source = nat$source[1],
-                    cema_female = round(before[1], 1), cema_male = round(before[2], 1))
-    cat(sprintf("[profile] life expectancy anchored: female %.1f -> %.1f, male %.1f -> %.1f | counties with male above female: %d of %d\n",
-                before[1], e0_info$female, before[2], e0_info$male,
-                sum(rowMeans(le0[2, seq_len(NCO), , drop = FALSE][1, , , drop = FALSE]) > 0 & apply(le0[2, seq_len(NCO), , drop = FALSE], 2, mean) > apply(le0[1, seq_len(NCO), , drop = FALSE], 2, mean)), NCO))
-  }
-
   # records with the weight each classical method gives them (weights follow the treating facility)
   s <- as.data.table(readRDS(BOD_STORE))[Year %in% years & !is.na(county) & !is.na(Final_Code) &
          mode %in% c("Morbidity", "Mortality") & gender %in% c("female", "male")]
@@ -153,7 +134,7 @@ bod_profile <- function(years, counties) {
   b4 <- w[!is.na(`weights by_level_4_6`)]; w4 <- b4$`weights by_level_4_6`[look(s$county, b4$county)]
   moh <- as.data.frame(ref$moh_718_rate)
   w5 <- moh$rate1[look(paste(pmin(s$Year, max(moh$year)), s$county), paste(moh$year, moh$county))] / 100
-  inv <- function(n, wt) fifelse(is.na(wt) | wt == 0, 0, n / wt)   # same rule as the engine
+  inv <- function(n, wt) n / bod_w(wt)   # same rule as the engine
   s[, `:=`(v1 = as.numeric(N), v2 = inv(N, w1), v3 = inv(N, w2), v4 = inv(N, w3), v5 = inv(N, w4), v6 = inv(N, w5))]
   s[, `:=`(treat = match(.ckey(county), keys), home = match(bod_residence_key(res_county, keys), keys),
            md = match(mode, c("Morbidity", "Mortality")), sx = match(gender, c("female", "male")),
@@ -176,7 +157,7 @@ bod_profile <- function(years, counties) {
   share80 <- vapply(1:2, function(i) old[sx == i & age == 17, sum(n)] / old[sx == i, sum(n)], 0)
   vital <- pf_vital(keys, share80)
   # flattened column-major; the first index (age) runs fastest
-  list(vital = vital, ages = PF_AGES, methods = PF_METHODS, years = years, e0_info = e0_info,
+  list(vital = vital, ages = PF_AGES, methods = PF_METHODS, years = years,
        census = as.vector(census), proj = as.vector(proj),
        le = round(as.vector(le), 2), le0 = round(as.vector(le0), 2),
        home = one_basis("home"), treat = one_basis("treat"),

@@ -1,6 +1,6 @@
 # =============================================================================
 # BoD_integrated_dashboard.R  -  ONE script: data -> 8 methods -> county metrics
-#                                -> GBD hierarchy -> 5-year forecast -> dashboard
+#                                -> GBD hierarchy -> forecast to 2035 -> dashboard
 # =============================================================================
 # Usage (RStudio):  source("BoD_integrated_dashboard.R")
 # New data:         set CFG$new_data to a cleaned extract (same schema as
@@ -33,7 +33,7 @@ CFG <- list(
   reuse_engine  = FALSE,           # TRUE = skip step 1 and rebuild dashboard from the cached county tables
   bayes         = "cache",         # "cache" = use stored fits (no refit) | "full" = refit all (hours, once)
                                    #  | "off" | character vector of 4-char codes to (re)fit
-  forecast_h    = 5,               # years ahead
+  forecast_h    = 10,              # years ahead (to 2035, the end of the KNBS projection)
   n_draws       = 200,             # posterior-style draws for forecast intervals
   min_cases_fc  = 30,              # GBD causes with fewer adjusted cases/yr get a flat, wide forecast
   trend_damping = 0.8,             # "trend" scenario: annual covariate change decays by this factor
@@ -189,15 +189,59 @@ tb <- tryCatch({
 if (!is.null(tb) && nrow(tb)) ext[[cause_key_of("Tuberculosis")]] <- list(
   label = "TB programme notifications (KHIS aggregate, all forms)", value = as.list(setNames(round(tb$v), tb$ck)),
   note = "Mean annual notified cases over the window years available in the KHIS aggregate extract.")
+# TIBU case-based register (new + revisits = all registered): where a register exists it replaces the KHIS aggregate for that county
+tibu_files <- list.files(pattern = "^DSTB_Register.*[.]xlsx$")
+tibu <- tryCatch({
+  if (!length(tibu_files)) stop("no register file")
+  r <- data.table::rbindlist(lapply(tibu_files, function(f) data.table::as.data.table(readxl::read_excel(f, col_types = "text"))[, .(County, Year, tp = `Type of patient`)]))
+  r <- r[!is.na(tp) & suppressWarnings(as.numeric(Year)) %in% years]   # every patient registered in the year: new + revisits (relapse, failure, retreatment, loss to follow-up, transfers in)
+  r[, ck := .ckey(County)]
+  r[, .(v = .N / length(unique(Year)), yrs = paste(sort(unique(Year)), collapse = "-")), by = ck]
+}, error = function(e) { say("   TIBU register skipped:", conditionMessage(e)); NULL })
+if (!is.null(tibu) && nrow(tibu)) {
+  k_tb <- cause_key_of("Tuberculosis")
+  if (is.null(ext[[k_tb]])) ext[[k_tb]] <- list(label = "TB programme notifications", value = list(), note = "")
+  for (i in seq_len(nrow(tibu))) ext[[k_tb]]$value[[tibu$ck[i]]] <- round(tibu$v[i])
+  ext[[k_tb]]$label <- "TB programme notifications (KHIS aggregate; TIBU register where available)"
+  ext[[k_tb]]$note <- paste0(ext[[k_tb]]$note, " For ", paste(tibu$ck, collapse = ", "), " the TIBU case-based register is used instead (all patients registered: new plus revisits, mean per year over ", tibu$yrs[1], "). The Triangulated TB cases equal these programme counts.")
+  say(sprintf("   TIBU register: %s %s per year", paste(tibu$ck, collapse = ", "), paste(round(tibu$v), collapse = ", ")))
+}
 hiv <- tryCatch(read_csv("HIV_data/county_hiv_burden.csv", show_col_types = FALSE) |> mutate(ck = .ckey(County)), error = function(e) NULL)
 if (!is.null(hiv)) ext[[cause_key_of("HIV/AIDS")]] <- list(
   label = "HIV programme (EMR): patients on register", value = as.list(setNames(hiv$Total_Cases, hiv$ck)),
-  note = "Cumulative patients in the programme EMR extract (not an annual incidence); a floor for people living with HIV in care.")
+  note = "Cumulative patients in the programme EMR extract (not an annual incidence). It shows where people with HIV are in care and is used only to share the national figure across counties.")
+# national anchors (people living with HIV, new infections a year) for the Triangulated figure
+anc_tbl <- tryCatch(read_csv("config/triangulation_anchors.csv", show_col_types = FALSE), error = function(e) NULL)
+anchors <- list()
+if (!is.null(anc_tbl) && !is.null(hiv)) {
+  k_hiv <- cause_key_of("HIV/AIDS"); a1 <- anc_tbl[anc_tbl$cause == "HIV/AIDS" & anc_tbl$measure == "living_with_hiv", ]
+  a2 <- anc_tbl[anc_tbl$cause == "HIV/AIDS" & anc_tbl$measure == "new_infections_per_year", ]
+  source("R/14_triangulate_floor.R")
+  wts <- bod_anchor_weights(ext[[k_hiv]]$value, as.data.table(REF$popck))
+  if (nrow(a1) == 1) anchors[["HIV/AIDS"]] <- list(node = k_hiv, target = a1$value, weights = wts, source = "National figure for people living with HIV, shared by HIV programme register")
+  ext[[k_hiv]]$anchor <- list(living = if (nrow(a1)) a1$value else NULL, new = if (nrow(a2)) a2$value else NULL,
+    source = paste(c(a1$source, a2$source), collapse = " | "),
+    living_by_county = as.list(setNames(round(wts / sum(wts) * (if (nrow(a1)) a1$value else 0)), names(wts))),
+    new_by_county = as.list(setNames(round(wts / sum(wts) * (if (nrow(a2)) a2$value else 0)), names(wts))))
+  dir.create("Outputs", showWarnings = FALSE)
+  data.table::fwrite(data.table::data.table(county_key = names(wts), register_patients = unlist(ext[[k_hiv]]$value)[names(wts)],
+    share_weight = round(wts, 1), people_living_with_hiv = unlist(ext[[k_hiv]]$anchor$living_by_county), new_infections_per_year = unlist(ext[[k_hiv]]$anchor$new_by_county)),
+    "Outputs/bod_hiv_anchor_by_county.csv")
+}
 
 # KNBS / CRVS: registered deaths by cause (national, facility + community) and county registration completeness
 knbs <- tryCatch({
-  kd <- data.table::fread("Causes of death in kenya.csv", select = c("cause_of_death", "year", "deaths"))
+  kd <- data.table::fread("Causes of death in kenya.csv", select = c("cause_of_death", "year", "deaths", "reported"))
+  offn <- data.table::fread("config/knbs_deaths_national.csv")   # official registered and expected deaths
   kd[, `:=`(lab = str_to_lower(str_squish(cause_of_death)), deaths = suppressWarnings(as.numeric(gsub(",", "", deaths))))]
+  # the cause file counts community deaths twice in some years: scale them back to the official community total
+  for (y in unique(kd$year)) {
+    i <- which(kd$year == y & tolower(kd$reported) == "community"); official <- offn$community[offn$year == y]
+    if (length(i) && length(official) && sum(kd$deaths[i], na.rm = TRUE) > 1.5 * official) {
+      say(sprintf("   KNBS %d community deaths %s in the cause file, %s official: scaled to official", y, format(sum(kd$deaths[i], na.rm = TRUE), big.mark = ","), format(official, big.mark = ",")))
+      kd$deaths[i] <- kd$deaths[i] * official / sum(kd$deaths[i], na.rm = TRUE)
+    }
+  }
   kmap <- read_csv("config/knbs_cause_map.csv", show_col_types = FALSE)
   kmap$key <- gbd$cause_key[match(kmap$cause_name, gbd$cause_name)]
   if (any(is.na(kmap$key))) say("   KNBS map: unmatched GBD names ->", paste(kmap$cause_name[is.na(kmap$key)], collapse = "; "))
@@ -205,10 +249,13 @@ knbs <- tryCatch({
   kd$key <- NA_character_
   for (i in seq_len(nrow(kmap))) kd$key[is.na(kd$key) & grepl(kmap$pattern[i], kd$lab)] <- kmap$key[i]
   ky <- intersect(sort(unique(kd$year)), years); if (!length(ky)) ky <- tail(sort(unique(kd$year)), 2)
-  kdw <- kd[year %in% ky & !is.na(key), .(d = sum(deaths, na.rm = TRUE) / length(ky)), by = key]
-  tot_all <- kd[year %in% ky, sum(deaths, na.rm = TRUE) / length(ky)]
+  # only the cause SHARES come from the cause file; the totals are the official ones
+  oy <- offn[year %in% years]; if (!nrow(oy)) oy <- tail(offn[order(year)], 2)
+  tot_all <- mean(oy$registered)
+  file_total <- kd[year %in% ky, sum(deaths, na.rm = TRUE)]
+  kdw <- kd[year %in% ky & !is.na(key), .(d = sum(deaths, na.rm = TRUE) / file_total * tot_all), by = key]
   comp <- readRDS("Cache/knbs_county_completeness_2024.rds")
-  comp_nat <- sum(comp$registered) / sum(comp$expected)
+  comp_nat <- sum(oy$registered) / sum(oy$expected)
   rolled <- list()                      # a label counts for its own cause and every ancestor
   for (i in seq_len(nrow(kdw))) for (a in anc(kdw$key[i])) rolled[[a]] <- (if (is.null(rolled[[a]])) 0 else rolled[[a]]) + kdw$d[i]
   rolled[["ALL"]] <- tot_all
@@ -218,21 +265,46 @@ knbs <- tryCatch({
        counties = lapply(seq_len(nrow(comp)), \(i) list(name = comp$county[i], registered = comp$registered[i],
                                                        expected = comp$expected[i], pct = comp$completeness[i])),
        nodes = lapply(rolled, \(v) list(raw = round(v), adj = round(v / comp_nat))),
-       note = "Registered deaths by certified cause (CRVS, facility and community), annualised over the available years. 'Adjusted' divides by the national registration completeness (registered / expected deaths, 2024). Cause labels are coarse (e.g. Cancer, Other causes), so only broad causes compare cleanly.")
+       note = "Cause shares come from registered deaths by cause (CRVS); totals are the official registered deaths (KNBS Statistical Abstract 2026, mean of the years). 'Adjusted' divides by official national completeness (registered / expected deaths), which assumes unregistered deaths have the same causes. Cause labels are coarse (e.g. Cancer, Other causes), so only broad causes compare cleanly.")
 }, error = function(e) { say("   KNBS source skipped:", conditionMessage(e)); NULL })
 
 # ---- Triangulated figure: Consensus, raised wherever another source is higher ----
-say("   triangulated figure (higher of Consensus and external sources)")
+say("   triangulated figure (higher of Consensus and external sources; programme counts and national anchors set)")
 source("R/14_triangulate_floor.R")
 programme <- list()
-for (nm in c("Tuberculosis", "HIV/AIDS")) { k <- cause_key_of(nm)
-  if (!is.null(ext[[k]])) programme[[nm]] <- list(node = k, value = ext[[k]]$value, source = if (nm == "Tuberculosis") "TB notifications" else "HIV programme register") }
+for (nm in "Tuberculosis") { k <- cause_key_of(nm)     # HIV is set by the national anchors below, not by its register counts
+  if (!is.null(ext[[k]])) programme[[nm]] <- list(node = k, value = ext[[k]]$value, source = if (!is.null(tibu) && nrow(tibu)) "TB notifications (TIBU register where available)" else "TB notifications") }
+# other programme-specific aggregates (malaria, asthma, diabetes, hypertension, epilepsy, ...): county counts set the cases (config/programme_sources.csv)
+source("R/16_programme_sources.R")
+prog_extra <- bod_programme_sources(years, .ckey, cause_key_of)
+for (nm in names(prog_extra)) if (is.null(programme[[nm]])) programme[[nm]] <- prog_extra[[nm]]
+# national figures with an interval (e.g. diabetes, IDF 2024): national total set, shared to counties by the programme counts
+if (!is.null(anc_tbl)) for (cs in unique(anc_tbl$cause[anc_tbl$measure == "cases_per_year"])) {
+  a0 <- anc_tbl[anc_tbl$cause == cs & anc_tbl$measure == "cases_per_year", ]
+  lo <- anc_tbl$value[anc_tbl$cause == cs & anc_tbl$measure == "cases_per_year_lower"]; hi <- anc_tbl$value[anc_tbl$cause == cs & anc_tbl$measure == "cases_per_year_upper"]
+  pv <- prog_extra[[cs]]$value
+  if (!is.null(pv) && nrow(a0) == 1) anchors[[cs]] <- list(node = cause_key_of(cs), target = a0$value, lo = if (length(lo)) lo[1] else NULL, hi = if (length(hi)) hi[1] else NULL,
+    weights = bod_anchor_weights(pv, as.data.table(REF$popck)), source = a0$source)
+}
+say(sprintf("   programme sources set: %s", paste0(names(prog_extra), " (", vapply(prog_extra, function(p) p$counties, 1L), " counties)", collapse = ", ")))
+floors <- tryCatch(bod_floor_sources(years, .ckey), error = function(e) { say("   floor sources skipped:", conditionMessage(e)); list() })
+say(sprintf("   raise-only county sources: %d", length(floors)))
+nrb <- function(x) sub("^nairobicity$", "nairobi", .ckey(x))
+county_share <- tryCatch({ cp <- readRDS("Cache/knbs_county_completeness_2024.rds"); setNames(cp$expected, nrb(cp$county)) }, error = function(e) NULL)
+# no county may fall below the deaths registered there (mean of the years)
+county_min <- tryCatch({ r <- data.table::fread("config/knbs_registered_deaths_county.csv")[year %in% years, .(d = mean(registered)), by = county]; setNames(r$d, nrb(r$county)) }, error = function(e) NULL)
+stopifnot(all(names(county_min) %in% REF$popck$ck), all(names(county_share) %in% REF$popck$ck))
+excl <- tryCatch(data.table::fread("config/triangulation_exclusions.csv"), error = function(e) NULL)
+if (!is.null(excl) && !is.null(tri)) {
+  tri$util_patients_lower[tri$icd_code %in% excl$icd_code[excl$source == "utilisation"]] <- 0
+  say("   utilisation figures excluded as implausible:", paste(excl$icd_code[excl$source == "utilisation"], collapse = ", "))
+}
 claims_cells <- tryCatch(bod_claims_data()$cells, error = function(e) { say("   claims by county skipped:", conditionMessage(e)); NULL })
 TF <- bod_triangulate_floor(E, tri, programme, if (is.null(knbs)) list() else knbs$nodes, as.data.frame(cond_node), gbd, as.data.table(REF$popck),
-                            claims_cells = claims_cells, dw = REF$dw)
+                            claims_cells = claims_cells, dw = REF$dw, anchors = anchors, floors = floors, county_share = county_share, county_min = county_min)
 E <- rbindlist(list(E, TF$est), use.names = TRUE, fill = TRUE)
 R_est <- rbindlist(list(R_est, roll(E[method == "Triangulated"], c("ck", "method"))), use.names = TRUE, fill = TRUE)
-fwrite(TF$log[, name := fifelse(level == "condition", unname(REF$names[id]), gbd$cause_name[match(id, gbd$cause_key)])], "Outputs/bod_triangulation_applied.csv")
+fwrite(TF$log[, name := fifelse(level == "condition", unname(REF$names[id]), fifelse(startsWith(level, "code group"), source, gbd$cause_name[match(id, gbd$cause_key)]))], "Outputs/bod_triangulation_applied.csv")
 tt <- E[method %in% c("Consensus", "Triangulated"), .(cases = sum(cases, na.rm = TRUE), deaths = sum(deaths, na.rm = TRUE)), by = method]
 say(sprintf("   Consensus -> Triangulated: cases %s -> %s | deaths %s -> %s", format(round(tt$cases[tt$method == "Consensus"]), big.mark = ","), format(round(tt$cases[tt$method == "Triangulated"]), big.mark = ","),
     format(round(tt$deaths[tt$method == "Consensus"]), big.mark = ","), format(round(tt$deaths[tt$method == "Triangulated"]), big.mark = ",")))
@@ -272,7 +344,7 @@ cov_at <- function(t, scenario) {          # county x 4 covariates at decimal ye
 }
 
 # =============================================================================
-# 6. FIVE-YEAR FORECAST by county for every GBD cause --------------------------
+# 6. FORECAST TO 2035 by county for every GBD cause --------------------------
 # =============================================================================
 say("6/8 forecast", max(years) + 1, "-", max(years) + CFG$forecast_h)
 fyears <- max(years) + seq_len(CFG$forecast_h); H <- CFG$forecast_h; S <- CFG$n_draws
@@ -346,7 +418,7 @@ fc_unit <- function(u, series) {
       d[, h, , sc] <- m * exp(matrix(rnorm(NCO * S, -se^2 / 2, se), NCO, S)) * (POP[, as.character(fyears[h])] / POP[, as.character(max(years))])
     }; d }
   base_nat <- sum(base_c$cases) / nfit
-  if (!is.null(fit)) {                           # plausibility guard: national 5-year-ahead level within 0.33x-3x of the window mean
+  if (!is.null(fit)) {                           # plausibility guard: national level in the last forecast year within 0.33x-3x of the window mean
     r5 <- apply(draws[, H, , , drop = FALSE], c(3, 4), sum); r5 <- apply(r5, 2, median) / max(base_nat, 1e-9)
     if (any(!is.finite(r5)) || any(r5 > 3) || any(r5 < 0.33)) { fit <- NULL; coefs <- NULL; mode <- "flat at window mean (covariate fit rejected as implausible)" }
   }
@@ -486,6 +558,10 @@ gbd_by_cond <- unique(fread("Outputs/bod_condition_national_all_metrics.csv", se
 invisible(bod_detail(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond),
                      tri = if (is.null(claims_cells)) NULL else list(est = TF$est, consensus = E[method == "Consensus", .(cond, ck, cases, deaths, yll)], cells = claims_cells)))
 invisible(bod_detail_bayes(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond)))
+source("R/17_analyzed_export.R"); invisible(bod_export_analyzed())   # analyzed.parquet in the project folder (confidential)
+source("R/18_forecast_2035.R"); invisible(bod_forecast_2035(years))   # Triangulated and Consensus rates on KNBS population to 2035
+source("R/22_forecast_intervals.R"); invisible(bod_forecast_intervals())   # 95% credible intervals for the forecast
+source("R/19_burden_workbook.R"); invisible(bod_burden_workbook(years))   # yearly burden of disease in one workbook (confidential)
 say("   step7: # triangulation per node")
 # triangulation per node
 tri_json <- if (is.null(tri_node)) list() else
@@ -510,6 +586,13 @@ counties_json <- tibble(ck = counties$ck, name = counties$county, pop = round(av
 hist_pop <- POP; pop_json <- lapply(seq_len(NCO), \(i) round(POP[i, ])); names(pop_json) <- counties$ck
 source("R/15_ihme.R")                       # IHME GBD estimates, for comparison only
 ihme <- tryCatch(bod_ihme(years, gbd, counties), error = function(e) { say("   IHME comparison skipped:", conditionMessage(e)); NULL })
+# official registered and expected deaths beside the yearly estimates
+official <- tryCatch({
+  off <- data.table::fread("config/knbs_deaths_national.csv")[year %in% years]
+  est <- data.table::as.data.table(dplyr::collect(dplyr::summarise(dplyr::group_by(arrow::open_dataset("Outputs/bod_detail_county_year_age_sex.parquet"), year, method), d = sum(deaths, na.rm = TRUE))))
+  yr <- function(m) round(est[method == m]$d[match(off$year, est[method == m]$year)])
+  list(year = off$year, registered = off$registered, expected = off$expected, tri = yr("Triangulated"), cons = yr("Consensus"))
+}, error = function(e) { say("   official deaths table skipped:", conditionMessage(e)); NULL })
 say("   step7: payload <- list(")
 payload <- list(
   meta = list(fit_years = fit_years, updated = format(Sys.time(), "%Y-%m-%d %H:%M"), window = REF$window, years = years, fyears = fyears,
@@ -520,7 +603,7 @@ payload <- list(
                 frozen = "Covariates held at mini-KDHS 2025-26 values.",
                 trend = sprintf("2022 to 2025-26 county change continues, damped x%.1f per year, bounded 0-100%%.", CFG$trend_damping))),
   counties = counties_json, nodes = meta_nodes, est = est_json, hist = hist_json, fc = fc_json,
-  ihme = ihme, coef = FC_COEF, cond = cond_json, tri = tri_json, ext = ext, knbs = knbs, story = story, profile = profile, pop = pop_json, avgpop = as.list(setNames(round(avgpop), counties$ck)))
+  ihme = ihme, coef = FC_COEF, cond = cond_json, tri = tri_json, ext = ext, knbs = knbs, official = official, story = story, profile = profile, pop = pop_json, avgpop = as.list(setNames(round(avgpop), counties$ck)))
 
 # =============================================================================
 # 8. WRITE OUTPUTS: dashboard + tidy tables ------------------------------------

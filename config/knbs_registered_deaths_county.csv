@@ -1,0 +1,189 @@
+county,year,registered
+Mombasa,2022,6081
+Kwale,2022,3393
+Kilifi,2022,6651
+Tana River,2022,548
+Lamu,2022,561
+Taita/Taveta,2022,2063
+Garissa,2022,753
+Wajir,2022,613
+Mandera,2022,387
+Marsabit,2022,925
+Isiolo,2022,801
+Meru,2022,8046
+Tharaka-Nithi,2022,2368
+Embu,2022,3832
+Kitui,2022,6070
+Machakos,2022,7969
+Makueni,2022,5541
+Nyandarua,2022,2646
+Nyeri,2022,5814
+Kirinyaga,2022,3872
+Muranga,2022,6884
+Kiambu,2022,11915
+Turkana,2022,2134
+West Pokot,2022,1179
+Samburu,2022,556
+Trans Nzoia,2022,4753
+Uasin Gishu,2022,6866
+Elgeyo/Marakwet,2022,1310
+Nandi,2022,2682
+Baringo,2022,1363
+Laikipia,2022,2718
+Nakuru,2022,10668
+Narok,2022,1936
+Kajiado,2022,2829
+Kericho,2022,3888
+Bomet,2022,2854
+Kakamega,2022,10671
+Vihiga,2022,4650
+Bungoma,2022,8242
+Busia,2022,4426
+Siaya,2022,6278
+Kisumu,2022,6362
+Homa Bay,2022,3615
+Migori,2022,3207
+Kisii,2022,7388
+Nyamira,2022,2447
+Nairobi City,2022,22455
+Mombasa,2023,5961
+Kwale,2023,2931
+Kilifi,2023,5687
+Tana River,2023,687
+Lamu,2023,573
+Taita/Taveta,2023,1888
+Garissa,2023,1175
+Wajir,2023,906
+Mandera,2023,482
+Marsabit,2023,1817
+Isiolo,2023,795
+Meru,2023,7584
+Tharaka-Nithi,2023,2071
+Embu,2023,3684
+Kitui,2023,5419
+Machakos,2023,7811
+Makueni,2023,5420
+Nyandarua,2023,2499
+Nyeri,2023,5130
+Kirinyaga,2023,3761
+Muranga,2023,6515
+Kiambu,2023,10793
+Turkana,2023,2509
+West Pokot,2023,1452
+Samburu,2023,579
+Trans Nzoia,2023,4239
+Uasin Gishu,2023,7579
+Elgeyo/Marakwet,2023,1375
+Nandi,2023,2596
+Baringo,2023,1371
+Laikipia,2023,2481
+Nakuru,2023,10754
+Narok,2023,1907
+Kajiado,2023,2714
+Kericho,2023,3952
+Bomet,2023,2758
+Kakamega,2023,9694
+Vihiga,2023,4340
+Bungoma,2023,7649
+Busia,2023,3906
+Siaya,2023,6231
+Kisumu,2023,6638
+Homa Bay,2023,3345
+Migori,2023,3669
+Kisii,2023,7218
+Nyamira,2023,2500
+Nairobi City,2023,20686
+Mombasa,2024,6026
+Kwale,2024,3129
+Kilifi,2024,5994
+Tana River,2024,649
+Lamu,2024,576
+Taita/Taveta,2024,1895
+Garissa,2024,824
+Wajir,2024,1109
+Mandera,2024,479
+Marsabit,2024,1358
+Isiolo,2024,732
+Meru,2024,7431
+Tharaka-Nithi,2024,2376
+Embu,2024,3402
+Kitui,2024,5421
+Machakos,2024,7269
+Makueni,2024,5328
+Nyandarua,2024,2632
+Nyeri,2024,5342
+Kirinyaga,2024,3673
+Muranga,2024,6903
+Kiambu,2024,11068
+Turkana,2024,2301
+West Pokot,2024,1323
+Samburu,2024,422
+Trans Nzoia,2024,4133
+Uasin Gishu,2024,7928
+Elgeyo/Marakwet,2024,1320
+Nandi,2024,2410
+Baringo,2024,1464
+Laikipia,2024,2739
+Nakuru,2024,10348
+Narok,2024,1868
+Kajiado,2024,2691
+Kericho,2024,3540
+Bomet,2024,2781
+Kakamega,2024,10267
+Vihiga,2024,4333
+Bungoma,2024,7876
+Busia,2024,3695
+Siaya,2024,6404
+Kisumu,2024,6529
+Homa Bay,2024,3638
+Migori,2024,3247
+Kisii,2024,7090
+Nyamira,2024,2014
+Nairobi City,2024,22440
+Mombasa,2025,6196
+Kwale,2025,2850
+Kilifi,2025,6097
+Tana River,2025,616
+Lamu,2025,570
+Taita/Taveta,2025,2153
+Garissa,2025,1069
+Wajir,2025,1430
+Mandera,2025,515
+Marsabit,2025,1347
+Isiolo,2025,586
+Meru,2025,8276
+Tharaka-Nithi,2025,2210
+Embu,2025,3692
+Kitui,2025,5641
+Machakos,2025,7575
+Makueni,2025,5229
+Nyandarua,2025,2493
+Nyeri,2025,5746
+Kirinyaga,2025,4045
+Muranga,2025,7206
+Kiambu,2025,11343
+Turkana,2025,1992
+West Pokot,2025,1366
+Samburu,2025,418
+Trans Nzoia,2025,4802
+Uasin Gishu,2025,7946
+Elgeyo/Marakwet,2025,1465
+Nandi,2025,2835
+Baringo,2025,1479
+Laikipia,2025,2834
+Nakuru,2025,10529
+Narok,2025,2080
+Kajiado,2025,2773
+Kericho,2025,4109
+Bomet,2025,2882
+Kakamega,2025,10835
+Vihiga,2025,4592
+Bungoma,2025,7660
+Busia,2025,4093
+Siaya,2025,6331
+Kisumu,2025,7455
+Homa Bay,2025,3976
+Migori,2025,4040
+Kisii,2025,7916
+Nyamira,2025,2292
+Nairobi City,2025,24016

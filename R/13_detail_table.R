@@ -40,7 +40,7 @@ bod_detail <- function(years, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = 
   cells <- NULL; long <- vector("list", length(w))
   for (i in seq_along(w)) {
     wt <- w[[i]]
-    v <- fifelse(is.na(wt) | wt == 0, 0, round(a$n / wt))
+    v <- round(a$n / bod_w(wt))
     x <- a[, ..keys]
     x[, `:=`(records = a$n, cases = v * (a$mode == "Morbidity"), deaths = v * (a$mode == "Mortality"),
              yll = v * (a$mode == "Mortality") * fcoalesce(a$le, 0))]
@@ -59,7 +59,10 @@ bod_detail <- function(years, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = 
   # Triangulated: tri = list(est, consensus, cells), see R/14_triangulate_floor.R
   if (!is.null(tri)) {
     tc <- bod_triangulated_cells(d, tri$est, tri$consensus, tri$cells, years)
-    d <- rbindlist(list(d, tc), use.names = TRUE); rm(tc); gc(verbose = FALSE)
+    # Consensus cells aligned to the county table (which includes the Bayesian fits)
+    none <- data.table(cond = character(), ck = character(), sex = character(), age_group = character(), patients = numeric())
+    ce <- bod_triangulated_cells(d, tri$consensus, tri$consensus, none, years)[, method := "Consensus"]
+    d <- rbindlist(list(d[method != "Consensus"], ce, tc), use.names = TRUE); rm(tc, ce); gc(verbose = FALSE)
   }
 
   # YLD / DALYs only where a disability weight exists (never guessed)
