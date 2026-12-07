@@ -127,11 +127,10 @@ for (cs in causes) {
   lab <- function(x) paste0(x$measure, " (", x$source, ")")
   f[, panel := lab(.SD), .SDcols = c("measure", "source")]; h[, panel := lab(.SD), .SDcols = c("measure", "source")]
   print(ggplot(f, aes(year)) +
-    geom_ribbon(aes(ymin = low95, ymax = high95), fill = "#27aae1", alpha = 0.3) +
+    geom_ribbon(aes(ymin = low95, ymax = pmin(high95, 6 * estimate)), fill = "#27aae1", alpha = 0.3) +
     geom_line(aes(y = estimate), colour = "#084887", linewidth = 0.9) + geom_point(aes(y = estimate), colour = "#084887", size = 2) +
     geom_line(data = h, aes(y = actual), colour = "#fe7501", linewidth = 0.9) + geom_point(data = h, aes(y = actual), colour = "#fe7501", size = 2) +
-    facet_wrap(~panel, scales = "free_y") + scale_y_continuous(labels = scales::comma) + expand_limits(y = 0) +
-    coord_cartesian(ylim = c(0, max(h$actual, pmin(f$high95, 6 * f$estimate)) * 1.05)) +
+    facet_wrap(~panel, scales = "free_y") + scale_y_continuous(labels = scales::comma) + expand_limits(y = 0) + scale_x_continuous(breaks = function(l) seq(ceiling(l[1]), floor(l[2]))) +
     labs(title = paste0(cs, ", Kenya, to ", max(FY)), subtitle = "Orange: observed series. Blue: forecast with 95% credible interval (random-walk model).",
          caption = paste(unique(f$flag[nzchar(f$flag)]), collapse = "; "), x = NULL, y = "A year") +
     theme_minimal(base_size = 12))

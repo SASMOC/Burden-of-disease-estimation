@@ -2,7 +2,7 @@
 # R/19_burden_workbook.R - one Excel workbook with the burden of disease
 # -----------------------------------------------------------------------------
 # Reads the files the pipeline has just written and saves yearly averages of the
-# estimates (national, cause, county, age and sex), the forecast to 2035 and the
+# estimates (national, cause, county, age and sex), the short-term forecast and the
 # comparison with registered deaths. CONFIDENTIAL: small counts are included.
 # =============================================================================
 bod_burden_workbook <- function(years, out = "Outputs/Kenya_burden_of_disease.xlsx") {
@@ -69,7 +69,7 @@ bod_burden_workbook <- function(years, out = "Outputs/Kenya_burden_of_disease.xl
       format(Sys.time(), "%Y-%m-%d %H:%M")))
 
   sheets <- list(Notes = notes, "Deaths vs registered" = versus, National = national, "National by cause" = cause, County = county[, !"ck"],
-                 "County by cause" = county_cause, "Age and sex" = agesex, "Forecast to 2035" = forecast,
+                 "County by cause" = county_cause, "Age and sex" = agesex, "Forecast" = forecast,
                  "Official deaths" = off)
   iv <- "Outputs/bod_forecast_intervals.parquet"
   if (file.exists(iv)) {

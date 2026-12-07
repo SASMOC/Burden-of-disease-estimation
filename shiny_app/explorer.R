@@ -9,14 +9,11 @@
 #     estimates for county-condition pairs with no tracker record, about 0.1% of
 #     cases, cannot be split and are not included.)
 # =============================================================================
-EX_METHODS <- c("Consensus", "Triangulated", "Unadjusted", "M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6", "M5_MOH718", "Bayesian")
 EX_METRICS <- c("Cases per year" = "cases", "Deaths per year" = "deaths", "YLL per year" = "yll",
                 "YLD per year" = "yld", "DALYs per year" = "dalys", "Prevalence per 100,000" = "prevalence_per_100k",
                 "Mortality per 100,000" = "mortality_per_100k", "YLL rate per 100,000" = "yll_rate_per_100k",
                 "YLD rate per 100,000" = "yld_rate_per_100k", "DALY rate per 100,000" = "daly_rate_per_100k")
 EX_DIMS <- c("County" = "county", "Year" = "year", "Age group" = "age_group", "Sex" = "sex", "Condition" = "condition")
-EX_AGES <- AGES
-EX_SEXES <- c("female", "male", "intersex", "Unknown")
 EX_PAL <- c("#27aae1", "#fe7501", "#084887", "#efca08", "#497048", "#006d77")
 EX_SEXCOL <- c(female = "#fe7501", male = "#27aae1", intersex = "#006d77", Unknown = "#9aa5b1")
 EX_BANDS <- c("0-4", "5-14", "15-29", "30-44", "45-59", "60+", "Unknown")
@@ -24,30 +21,28 @@ ex_band <- function(a) data.table::fcase(
   a %in% c("0 - 1", "1-4"), "0-4", a %in% c("5-9", "10-14"), "5-14", a %in% c("15-19", "20-24", "25-29"), "15-29",
   a %in% c("30-34", "35-39", "40-44"), "30-44", a %in% c("45-49", "50-54", "55-59"), "45-59",
   a %in% c("60-64", "65-69", "70-74", "75-79", "80+"), "60+", default = "Unknown")
+# method, year, age group and sex choices come from the data: load_choices() in loader.R
 ex_key <- function(x) tolower(gsub("[^A-Za-z]", "", x))
 ex_sum <- function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
 
-# one method's cells; kept in memory until the file changes or another method is chosen
-ex_store <- new.env()
-ex_load <- function(method) {
-  stamp <- paste(method, file.size(DET_FILE), as.numeric(file.mtime(DET_FILE)), as.numeric(file.mtime(CTY_FILE)))
-  if (identical(ex_store$stamp, stamp)) return(ex_store$data)
-  if (method == "Bayesian") { d <- ex_bayes(); ex_store$stamp <- stamp; ex_store$data <- d; return(d) }
+# one method's cells; cached by loader.R until the files change or another method is chosen
+ex_load <- function(method) memo("explorer", c("detail", "county"), function() ex_prepare(method), key = method)
+ex_prepare <- function(method) {
+  if (method == "Bayesian") return(ex_bayes())
   d <- detail_query(method)
   d[, c("population", "prevalence_per_100k", "mortality_per_100k", "daly_rate_per_100k", "method") := NULL]
   d[, ck := ex_key(county)]
   d[is.na(gbd_cause), gbd_cause := "Not mapped"]
   d[is.na(condition), condition := icd11_code]
   d[, condition := paste0(icd11_code, " - ", condition)]
-  if (method == "Consensus") d <- ex_align(d, cty_table()[method == "Consensus"])
-  ex_store$stamp <- stamp; ex_store$data <- d
+  if (method == "Consensus") d <- ex_align(d, load_county()[method == "Consensus"])
   d
 }
 # The Bayesian model has county x condition annual averages only: no year, age or
 # sex. Each year is given the annual average so that sums over years return it.
 # Record counts (for hiding small values) come from the tracker.
 ex_bayes <- function() {
-  b <- data.table::copy(cty_table()[method == "Bayesian"])
+  b <- data.table::copy(load_county()[method == "Bayesian"])
   u <- detail_query("Unadjusted")
   u[, ck := ex_key(county)]
   rec <- u[, .(records = sum(records)), by = .(ck, icd11_code)]
@@ -81,7 +76,7 @@ ex_align <- function(d, target) {
   d
 }
 
-ex_pop <- function() read_cached(P("config", "knbs_population_projection.csv"), data.table::fread)
+ex_pop <- function() load_population()
 
 # f: list(years, counties, ages, sexes, causes, conds); an empty entry means "all"
 ex_filter <- function(d, f) {
@@ -133,7 +128,7 @@ ex_summarise <- function(d, pop, f, by = character(), suppress = TRUE) {
 }
 
 ex_order <- function(g, by) {
-  if ("age_group" %in% by) g[, age_group := factor(age_group, EX_AGES)]
+  if ("age_group" %in% by) g[, age_group := factor(age_group, age_order(c(load_choices()$ages, as.character(age_group))))]
   if ("age_band" %in% by) g[, age_band := factor(age_band, EX_BANDS)]
   g
 }
@@ -144,15 +139,16 @@ ex_layout <- function(p, xt = "", yt = "", ...) plotly::layout(p, font = list(si
   legend = list(orientation = "h", y = 1.08), ...) |> plotly::config(displaylogo = FALSE)
 
 # ---- UI ----------------------------------------------------------------------
-explorer_ui <- function() {
+explorer_ui <- function(ch = load_choices()) {
+  meth <- unique(c(ch$methods, ch$detail_methods))
   layout_sidebar(
     sidebar = sidebar(width = 330,
-      selectInput("ex_method", "Method", EX_METHODS, "Triangulated"),
+      selectInput("ex_method", "Method", meth, pick(meth, "Triangulated")),
       selectInput("ex_metric", "Metric (map, charts, trends)", EX_METRICS, "cases"),
       selectizeInput("ex_counties", "County", NULL, multiple = TRUE, options = list(placeholder = "All counties")),
-      checkboxGroupInput("ex_years", "Year", 2022:2025, 2022:2025, inline = TRUE),
-      selectizeInput("ex_ages", "Age group", EX_AGES, multiple = TRUE, options = list(placeholder = "All ages")),
-      selectizeInput("ex_sexes", "Sex", EX_SEXES, multiple = TRUE, options = list(placeholder = "All")),
+      checkboxGroupInput("ex_years", "Year", ch$years, ch$years, inline = TRUE),
+      selectizeInput("ex_ages", "Age group", ch$ages, multiple = TRUE, options = list(placeholder = "All ages")),
+      selectizeInput("ex_sexes", "Sex", ch$sexes, multiple = TRUE, options = list(placeholder = "All")),
       selectizeInput("ex_causes", "Cause", NULL, multiple = TRUE, options = list(placeholder = "All causes")),
       selectizeInput("ex_conds", "Condition (ICD-11)", NULL, multiple = TRUE, options = list(placeholder = "All conditions")),
       checkboxInput("ex_suppress", "Hide values based on fewer than 5 records", TRUE),
@@ -177,23 +173,26 @@ explorer_ui <- function() {
           "County (up to 6)" = "county", "Condition (up to 6)" = "condition"), inline = TRUE),
         plotly::plotlyOutput("ex_trend", height = "480px"),
         uiOutput("ex_records"),
-        helpText("Observed years only. A change over time can reflect changes in reporting or coverage as well as in disease. Projections are on the Forecast to 2035 tab."))
+        helpText("Observed years only. A change over time can reflect changes in reporting or coverage as well as in disease. Projections are on the Forecast tab."))
     ))
 }
 
 # ---- server ------------------------------------------------------------------
 explorer_server <- function(input, output, session, version) {
+  # every choice is refreshed from the data after each rebuild, keeping what is still valid
   observe({
-    version()
-    if (!file.exists(DET_FILE)) return()
-    k <- dplyr::collect(dplyr::distinct(dplyr::select(arrow::open_dataset(DET_FILE), county, year)))
-    yrs <- sort(unique(k$year))
-    updateSelectizeInput(session, "ex_counties", choices = sort(unique(k$county)), selected = isolate(input$ex_counties))
-    updateCheckboxGroupInput(session, "ex_years", choices = yrs, selected = yrs, inline = TRUE)
+    version(); ch <- load_choices()
+    meth <- unique(c(ch$methods, ch$detail_methods)); m <- isolate(input$ex_method)
+    updateSelectInput(session, "ex_method", choices = meth, selected = if (isTRUE(m %in% meth)) m else pick(meth, "Triangulated"))
+    updateSelectizeInput(session, "ex_counties", choices = ch$counties, selected = intersect(isolate(input$ex_counties), ch$counties))
+    updateCheckboxGroupInput(session, "ex_years", choices = ch$years, selected = ch$years, inline = TRUE)
+    updateSelectizeInput(session, "ex_ages", choices = ch$ages, selected = intersect(isolate(input$ex_ages), ch$ages))
+    updateSelectizeInput(session, "ex_sexes", choices = ch$sexes, selected = intersect(isolate(input$ex_sexes), ch$sexes))
   })
   dat <- reactive({
     version()
-    validate(need(file.exists(DET_FILE), "Detailed table not found. Run the update first."))
+    validate(need(has_file("detail"), "Detailed table not found. Run the update first."))
+    req(input$ex_method)
     withProgress(message = "Loading data...", ex_load(input$ex_method))
   })
   observeEvent(dat(), {
@@ -247,20 +246,10 @@ explorer_server <- function(input, output, session, version) {
   })
 
   # ---- map: always all counties; chosen counties are outlined ----
-  shapes <- local({
-    s <- NULL
-    function() {
-      if (is.null(s)) {
-        s <<- sf::st_simplify(sf::st_read(P("kenya_shape_files", "gadm41_KEN_1.shp"), quiet = TRUE), dTolerance = 500, preserveTopology = TRUE)
-        s$ck <<- ex_key(s$NAME_1)
-      }
-      s
-    }
-  })
   output$ex_map <- leaflet::renderLeaflet({
     f <- filt(); f$counties <- NULL
     g <- summ("county", f); g[, ck := ex_key(county)]
-    s <- shapes(); i <- match(s$ck, g$ck)
+    s <- load_shapes(); i <- match(s$ck, g$ck)
     v <- g[[input$ex_metric]][i]
     validate(need(any(!is.na(v)), "No values to map for this metric and selection (YLD and DALYs need a disability weight)."))
     pal <- leaflet::colorNumeric(c("#e3f3fb", "#8fd0ee", "#27aae1", "#1673b1", "#084887", "#04244a"), v, na.color = "#d9d9d9")
@@ -327,7 +316,7 @@ explorer_server <- function(input, output, session, version) {
       }
       p <- ex_layout(p, metric_label(), "", barmode = "relative", bargap = 0.15)
       return(plotly::layout(p, xaxis = list(tickvals = ticks, ticktext = format(abs(ticks), big.mark = ",", trim = TRUE, scientific = FALSE)),
-                            yaxis = list(categoryorder = "array", categoryarray = EX_AGES, dtick = 1, tickfont = list(size = 13))))
+                            yaxis = list(categoryorder = "array", categoryarray = levels(g$age_group), dtick = 1, tickfont = list(size = 13))))
     }
     g <- g[!is.na(value)]
     if (kind %in% c("condition", "county")) {
@@ -341,7 +330,7 @@ explorer_server <- function(input, output, session, version) {
     }
     xv <- as.character(g[[kind]])
     cols <- if (kind == "sex") unname(EX_SEXCOL[xv]) else "#084887"
-    ord <- if (kind == "age_group") EX_AGES else if (kind == "sex") EX_SEXES else sort(unique(xv))
+    ord <- if (kind == "age_group") age_order(xv) else if (kind == "sex") in_order(xv, SEX_ORDER) else sort(unique(xv))
     p <- plotly::plot_ly(x = xv, y = g$value, type = "bar", marker = list(color = cols),
                          text = paste0(xv, "<br>", g$tip), hoverinfo = "text", textposition = "none")
     p <- ex_layout(p, names(EX_DIMS)[match(kind, EX_DIMS)], metric_label())

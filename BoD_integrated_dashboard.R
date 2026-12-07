@@ -1,6 +1,6 @@
 # =============================================================================
 # BoD_integrated_dashboard.R  -  ONE script: data -> 8 methods -> county metrics
-#                                -> GBD hierarchy -> forecast to 2035 -> dashboard
+#                                -> GBD hierarchy -> short-term forecast -> dashboard
 # =============================================================================
 # Usage (RStudio):  source("BoD_integrated_dashboard.R")
 # New data:         set CFG$new_data to a cleaned extract (same schema as
@@ -33,7 +33,7 @@ CFG <- list(
   reuse_engine  = FALSE,           # TRUE = skip step 1 and rebuild dashboard from the cached county tables
   bayes         = "cache",         # "cache" = use stored fits (no refit) | "full" = refit all (hours, once)
                                    #  | "off" | character vector of 4-char codes to (re)fit
-  forecast_h    = 10,              # years ahead (to 2035, the end of the KNBS projection)
+  forecast_h    = 2,               # years ahead: short, because the data cover only a few years
   n_draws       = 200,             # posterior-style draws for forecast intervals
   min_cases_fc  = 30,              # GBD causes with fewer adjusted cases/yr get a flat, wide forecast
   trend_damping = 0.8,             # "trend" scenario: annual covariate change decays by this factor
@@ -206,10 +206,23 @@ if (!is.null(tibu) && nrow(tibu)) {
   ext[[k_tb]]$note <- paste0(ext[[k_tb]]$note, " For ", paste(tibu$ck, collapse = ", "), " the TIBU case-based register is used instead (all patients registered: new plus revisits, mean per year over ", tibu$yrs[1], "). The Triangulated TB cases equal these programme counts.")
   say(sprintf("   TIBU register: %s %s per year", paste(tibu$ck, collapse = ", "), paste(round(tibu$v), collapse = ", ")))
 }
-hiv <- tryCatch(read_csv("HIV_data/county_hiv_burden.csv", show_col_types = FALSE) |> mutate(ck = .ckey(County)), error = function(e) NULL)
-if (!is.null(hiv)) ext[[cause_key_of("HIV/AIDS")]] <- list(
-  label = "HIV programme (EMR): patients on register", value = as.list(setNames(hiv$Total_Cases, hiv$ck)),
-  note = "Cumulative patients in the programme EMR extract (not an annual incidence). It shows where people with HIV are in care and is used only to share the national figure across counties.")
+# HIV: people currently on ART by county (KHIS MOH 731, monthly average of the latest year) share the
+# national figure across counties. The EMR extract (40 counties, ~33,000 patients) is only a fallback.
+source("R/23_hiv_on_art.R")
+art <- tryCatch(bod_hiv_on_art(max(years)), error = function(e) { say("   HIV on ART skipped:", conditionMessage(e)); NULL })
+if (!is.null(art) && nrow(art) >= 40) {
+  hiv <- art
+  ext[[cause_key_of("HIV/AIDS")]] <- list(
+    label = sprintf("KHIS MOH 731: people currently on ART (%d monthly average)", max(years)), value = as.list(setNames(art$on_art, art$ck)),
+    note = sprintf("People on antiretroviral treatment at facilities in each county, averaged over the months of %d (%s nationally). A count of people in care, not of new infections. It is used to share the national number of people living with HIV across counties. People are counted where they collect treatment, which can differ from where they live.", max(years), format(sum(art$on_art), big.mark = ",")))
+  say(sprintf("   HIV on ART (KHIS MOH 731, %d): %s people, %d counties", max(years), format(sum(art$on_art), big.mark = ","), nrow(art)))
+} else {
+  hiv <- tryCatch(read_csv("HIV_data/county_hiv_burden.csv", show_col_types = FALSE) |> mutate(ck = .ckey(County)), error = function(e) NULL)
+  if (!is.null(hiv)) ext[[cause_key_of("HIV/AIDS")]] <- list(
+    label = "HIV programme (EMR): patients on register", value = as.list(setNames(hiv$Total_Cases, hiv$ck)),
+    note = "Cumulative patients in the programme EMR extract (not an annual incidence). It covers only some facilities and counties, so it is a weak guide to where people with HIV live. Used only because the KHIS on-ART data were not available.")
+  say("   WARNING: HIV county shares use the EMR extract (PLWHIV-data.csv not found or incomplete)")
+}
 # national anchors (people living with HIV, new infections a year) for the Triangulated figure
 anc_tbl <- tryCatch(read_csv("config/triangulation_anchors.csv", show_col_types = FALSE), error = function(e) NULL)
 anchors <- list()
@@ -218,13 +231,13 @@ if (!is.null(anc_tbl) && !is.null(hiv)) {
   a2 <- anc_tbl[anc_tbl$cause == "HIV/AIDS" & anc_tbl$measure == "new_infections_per_year", ]
   source("R/14_triangulate_floor.R")
   wts <- bod_anchor_weights(ext[[k_hiv]]$value, as.data.table(REF$popck))
-  if (nrow(a1) == 1) anchors[["HIV/AIDS"]] <- list(node = k_hiv, target = a1$value, weights = wts, source = "National figure for people living with HIV, shared by HIV programme register")
+  if (nrow(a1) == 1) anchors[["HIV/AIDS"]] <- list(node = k_hiv, target = a1$value, weights = wts, source = paste("National figure for people living with HIV, shared by", ext[[k_hiv]]$label))
   ext[[k_hiv]]$anchor <- list(living = if (nrow(a1)) a1$value else NULL, new = if (nrow(a2)) a2$value else NULL,
     source = paste(c(a1$source, a2$source), collapse = " | "),
     living_by_county = as.list(setNames(round(wts / sum(wts) * (if (nrow(a1)) a1$value else 0)), names(wts))),
     new_by_county = as.list(setNames(round(wts / sum(wts) * (if (nrow(a2)) a2$value else 0)), names(wts))))
   dir.create("Outputs", showWarnings = FALSE)
-  data.table::fwrite(data.table::data.table(county_key = names(wts), register_patients = unlist(ext[[k_hiv]]$value)[names(wts)],
+  data.table::fwrite(data.table::data.table(county_key = names(wts), county_source = unlist(ext[[k_hiv]]$value)[names(wts)],
     share_weight = round(wts, 1), people_living_with_hiv = unlist(ext[[k_hiv]]$anchor$living_by_county), new_infections_per_year = unlist(ext[[k_hiv]]$anchor$new_by_county)),
     "Outputs/bod_hiv_anchor_by_county.csv")
 }
@@ -344,7 +357,7 @@ cov_at <- function(t, scenario) {          # county x 4 covariates at decimal ye
 }
 
 # =============================================================================
-# 6. FORECAST TO 2035 by county for every GBD cause --------------------------
+# 6. FORECAST (CFG$forecast_h years ahead) by county for every GBD cause --------------------------
 # =============================================================================
 say("6/8 forecast", max(years) + 1, "-", max(years) + CFG$forecast_h)
 fyears <- max(years) + seq_len(CFG$forecast_h); H <- CFG$forecast_h; S <- CFG$n_draws
@@ -559,7 +572,7 @@ invisible(bod_detail(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_
                      tri = if (is.null(claims_cells)) NULL else list(est = TF$est, consensus = E[method == "Consensus", .(cond, ck, cases, deaths, yll)], cells = claims_cells)))
 invisible(bod_detail_bayes(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond)))
 source("R/17_analyzed_export.R"); invisible(bod_export_analyzed())   # analyzed.parquet in the project folder (confidential)
-source("R/18_forecast_2035.R"); invisible(bod_forecast_2035(years))   # Triangulated and Consensus rates on KNBS population to 2035
+source("R/18_forecast_2035.R"); invisible(bod_forecast_2035(years, horizon_end = max(years) + CFG$forecast_h))   # Triangulated and Consensus rates on KNBS population, same horizon
 source("R/22_forecast_intervals.R"); invisible(bod_forecast_intervals())   # 95% credible intervals for the forecast
 source("R/19_burden_workbook.R"); invisible(bod_burden_workbook(years))   # yearly burden of disease in one workbook (confidential)
 say("   step7: # triangulation per node")

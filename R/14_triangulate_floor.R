@@ -16,8 +16,8 @@
 #                register exists (e.g. Kirinyaga)
 #            (b2) national anchors (config/triangulation_anchors.csv) - HIV/AIDS:
 #                people living with HIV set to the national figure, shared to
-#                counties by the HIV programme register (EMR) per-county counts,
-#                with the register's per-capita median filling counties it lacks
+#                counties by people currently on ART (KHIS MOH 731, R/23_hiv_on_art.R),
+#                with the per-capita median filling any county it lacks
 #   deaths : per GBD cause, national - KNBS registered deaths adjusted for
 #            registration completeness; most detailed causes first, then parents
 #            Then per county: never fewer deaths than were registered there

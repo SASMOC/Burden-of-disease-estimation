@@ -37,6 +37,8 @@ h1{font-size:25px;margin:0;letter-spacing:.2px} h1 small{display:block;font-weig
 .btn:hover{border-color:var(--accent)} header .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
 .controls{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 20px}
 .controls .in{max-width:1500px;margin:0 auto;display:grid;grid-template-columns:1.6fr 1.8fr 1fr 1.1fr 1fr;gap:10px}
+.fxt{table-layout:fixed;width:100%} .fxt th,.fxt td{text-align:left !important;vertical-align:top;white-space:normal !important} .fxt th:nth-child(1){width:15%} .fxt th:nth-child(2){width:42%} .fxt th:nth-child(3){width:43%}
+.fx{font-family:"Cambria Math","STIX Two Math","Times New Roman",serif;font-size:18px;line-height:1.75;overflow-wrap:anywhere}
 @media(max-width:1000px){.controls .in{grid-template-columns:1fr 1fr}} @media(max-width:560px){.controls .in{grid-template-columns:1fr}}
 label.f{display:flex;flex-direction:column;gap:3px;font-size:15px;color:var(--ink2);text-transform:uppercase;letter-spacing:.5px;position:relative}
 select,input[type=text]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;text-transform:none;letter-spacing:0}
@@ -76,6 +78,7 @@ svg.map path:hover{stroke:var(--ink);stroke-width:1.6} svg.map path.sel{stroke:v
 .legend{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink2);margin-top:6px} .legend .bar{height:10px;flex:1;border-radius:6px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden} .seg button{border:0;background:var(--surface);color:var(--ink2);padding:5px 12px;cursor:pointer;font:inherit}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
+.vbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:10px 0 12px} .vbar .vdesc{flex:1 1 320px;font-size:15px;color:var(--ink2)} .vbar .vctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .vbar select{width:auto}
 .tr-row{cursor:pointer} .twisty{display:inline-block;width:16px;color:var(--muted)}
 .methodchip{display:inline-flex;align-items:center;gap:6px;font-size:15px;margin-right:10px}.methodchip i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .ovh{text-align:center;padding:14px 10px 4px}.ovh h2{font-size:40px;line-height:1.15;margin:0;color:var(--accent)}.ovh p{color:var(--ink2);max-width:760px;margin:10px auto}
@@ -93,7 +96,7 @@ svg.map path:hover{stroke:var(--ink);stroke-width:1.6} svg.map path.sel{stroke:v
 </head>
 <body>
 <header><div class="row">
-  <h1>Kenya Burden of Diseases<small>Cause hierarchy (draft crosswalk) · 47 counties · 8 estimation methods · forecast to 2035</small></h1>
+  <h1>Kenya Burden of Diseases<small>Cause hierarchy (draft crosswalk) · 47 counties · 8 estimation methods · two-year forecast</small></h1>
   <div class="chips" id="chips"></div>
   <div style="display:flex;gap:8px"><button class="btn" id="dl">Download view (CSV)</button><button class="btn" id="theme">Theme</button></div>
 </div></header>
@@ -168,6 +171,10 @@ function rng(node, mk, ci) {   // consensus bounds (min-max of adjusted methods)
   return ci < 0 ? [sc(sum(e[lo])), sc(sum(e[hi]))] : [sc(e[lo][ci]), sc(e[hi][ci])];
 }
 function descendants(id) { const out = [id]; (KIDS[id] || []).forEach(k => out.push(...descendants(k))); return out }
+function syncHier() {      // the condition box lists only the conditions of the selected cause
+  const nc = st.node === "ALL" ? D.cond.length : (s => D.cond.filter(c => s.has(c.unit)).length)(new Set(descendants(st.node)));
+  if (!st.condSel) $("#condIn").placeholder = `${nc.toLocaleString()} conditions${st.node === "ALL" ? "" : " in " + NODES[st.node].name}: type a name or code…`;
+}
 function ancestors(id) { const o = []; let n = NODES[id]; while (n) { o.unshift(n.id); n = n.parent ? NODES[n.parent] : null } return o }
 const cname = ci => ci < 0 ? "Kenya" : CN[ci].name;
 function lerp(a, b, t) { return a + (b - a) * t }
@@ -202,7 +209,7 @@ function initControls() {
   $("#method").onchange = e => { st.method = e.target.value; render() };
   $("#metric").onchange = e => { st.metric = e.target.value; render() };
   $("#county").onchange = e => { st.county = +e.target.value; render() };
-  const tabs = [["overview","Overview"],["home","Patient flow & hierarchy"],["cause","Cause summary"],["map","Map & counties"],["methods","Methods compared"],["cond","Conditions"],["fc","Forecast to 2035"],["tri","Triangulation"],["doc","Methods & data"]];
+  const tabs = [["overview","Overview"],["home","Patient flow & hierarchy"],["cause","Cause summary"],["map","Map & counties"],["methods","Methods compared"],["cond","Conditions"],["fc","Forecast to " + MT.fyears[MT.fyears.length - 1]],["tri","Triangulation"],["doc","Methods & data"]];
   $("#tabs").innerHTML = tabs.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join("");
   $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) { st.tab = b.dataset.t; render() } };
   $("#theme").onclick = () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
@@ -221,13 +228,14 @@ function initControls() {
   inp.onblur = () => setTimeout(() => lst.style.display = "none", 150);
   inp.value = NODES[st.node].name;
   const ci_ = $("#condIn"), cl_ = $("#condList"), CS = D.cond.slice().sort((a, b) => (b.c[7] || 0) - (a.c[7] || 0));
-  function cfill(q) { q = (q || "").toLowerCase(); const hit = CS.filter(c => !q || (c.name || "").toLowerCase().includes(q) || c.code.toLowerCase().includes(q));
-    cl_.innerHTML = (st.condSel ? `<div data-code="">✕ Clear condition</div>` : "") + (hit.slice(0, 200).map(c => `<div data-code="${c.code}"><span class="lv">${c.code}</span>${c.name || c.code}</div>`).join("") || `<div>No match</div>`) + (hit.length > 200 ? `<div class="note">${hit.length - 200} more: keep typing</div>` : ""); cl_.style.display = "block" }
+  function cfill(q) { q = (q || "").toLowerCase(); const inNode = st.node === "ALL" ? null : new Set(descendants(st.node));
+    const hit = CS.filter(c => (!inNode || inNode.has(c.unit)) && (!q || (c.name || "").toLowerCase().includes(q) || c.code.toLowerCase().includes(q)));
+    cl_.innerHTML = (st.condSel ? `<div data-code="">✕ Clear condition</div>` : "") + (inNode ? `<div class="note" style="cursor:default">${hit.length.toLocaleString()} condition${hit.length === 1 ? "" : "s"} in ${NODES[st.node].name}</div>` : "") + (hit.slice(0, 200).map(c => `<div data-code="${c.code}"><span class="lv">${c.code}</span>${c.name || c.code}</div>`).join("") || `<div>No match</div>`) + (hit.length > 200 ? `<div class="note">${hit.length - 200} more: keep typing</div>` : ""); cl_.style.display = "block" }
   ci_.onfocus = () => { ci_.select(); cfill("") }; ci_.oninput = () => cfill(ci_.value);
   cl_.onmousedown = e => { const d = e.target.closest("div[data-code]"); if (!d) return; cl_.style.display = "none"; pickCond(d.dataset.code) };
   ci_.onblur = () => setTimeout(() => cl_.style.display = "none", 150);
   $("#dl").onclick = downloadView;
-  $("#foot").innerHTML = `Estimates are annual averages over ${MT.window}. Source: KHIS Tracker M&M, MOH 718, KNBS population projections, CEMA life-expectancy, SHA claims, KHIS aggregate, TIBU/KHIS TB, HIV programme data, KNBS CRVS deaths, KDHS 2022, mini-KDHS 2025-26. Generated ${MT.updated}.`;
+  $("#foot").innerHTML = `Estimates are annual averages over ${MT.window}. Source: KHIS Tracker M&M, MOH 718, KNBS population projections, CEMA life-expectancy, SHA claims, KHIS aggregate, TIBU/KHIS TB, KHIS MOH 731 (people on ART), KNBS CRVS deaths, KDHS 2022, mini-KDHS 2025-26. Generated ${MT.updated}.`;
 }
 function setCounty(i) { st.county = i; $("#county").value = i; render() }
 
@@ -239,41 +247,114 @@ function crumb() {
     w.push(`<span class="tag warn">DALY/YLD partial: disability weights cover ${(n.dw_cov * 100).toFixed(0)}% of cases</span>`);
   if (st.method === "Bayesian" && n.bayes_cov != null && n.bayes_cov < 0.999)
     w.push(`<span class="tag warn">Bayesian fit covers ${(n.bayes_cov * 100).toFixed(0)}% of cases; the rest uses the classical consensus</span>`);
-  $("#crumb").innerHTML = ancestors(st.node).map(i => i === st.node ? `<b>${NODES[i].name}</b>` : `<a href="#" data-n="${i}" style="color:var(--accent)">${NODES[i].name}</a>`).join(" › ") +
+  $("#crumb").innerHTML = ancestors(st.node).map(i => i === st.node ? `<b>${NODES[i].name}</b>` : `<a href="#" data-n="${i}" style="color:var(--accent)">${NODES[i].name}</a>`).join(" › ") + (st.condSel ? ` › <b>${condLabel(D.cond.find(c => c.code === st.condSel))}</b>` : "") +
     ` · ${cname(st.county)} · ${st.method.replace(/_/g, " ")} · ${m.label} ${w.join(" ")}`;
   $("#crumb").querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault(); st.node = a.dataset.n; $("#causeIn").value = NODES[st.node].name; render() });
 }
 function kpi(l, v, r) { return `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="r">${r || "&nbsp;"}</div></div>` }
 function rangeTxt(node, mk, ci) { const [lo, hi] = rng(node, mk, ci); return lo == null ? "" : `consensus range ${fmt(lo, MET[mk].rate)} – ${fmt(hi, MET[mk].rate)}` }
 
+/* ---------- Cause summary: follows the cause or condition, method, metric and county ---------- */
 function vCause(el) {
-  const ci = st.county, n = st.node, M = st.method;
-  const ks = ["cases","deaths","dalys","prev","mort"];
-  el.innerHTML = `<div class="kpis">${ks.map(k => kpi(MET[k].label, fmt(val(n, M, k, ci), MET[k].rate), rangeTxt(n, k, ci))).join("")}</div>
-  <div class="grid g12"><div class="card"><h3>Largest sub-causes</h3><div class="sub">Children of the selected cause, ${MET[st.metric].label.toLowerCase()} (${cname(ci)}). Click a bar to drill down.</div><div id="p_kids" class="plot"></div></div>
-  <div class="card"><h3>Hierarchy treemap</h3><div class="sub">Size = ${MET[st.metric].rate ? MET[MET[st.metric].f === "c" ? "cases" : MET[st.metric].f === "d" ? "deaths" : "dalys"].label : MET[st.metric].label}; click a block to select it.</div><div id="p_tm" class="plot"></div></div></div>
-  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Highest-burden counties</h3><div class="sub">${MET[st.metric].label}, ${st.method.replace(/_/g, " ")}</div><div id="p_top" class="plot"></div></div>
-  <div class="card"><h3>Eight methods, national</h3><div class="sub">Same cause and metric under each method</div><div id="p_m8" class="plot"></div></div></div>`;
-  // children bars
-  const kids = (KIDS[n] && KIDS[n].length ? KIDS[n] : [n]).map(k => ({id:k, v:val(k, M, st.metric, ci)})).filter(o => o.v != null && o.v > 0).sort((a, b) => b.v - a.v).slice(0, 18).reverse();
-  plot("p_kids", [{type:"bar", orientation:"h", x:kids.map(o => o.v), y:kids.map(o => NODES[o.id].name), customdata:kids.map(o => o.id),
-    marker:{color:css("--blue")}, hovertemplate:"%{y}<br>%{x:,.1f}<extra></extra>"}], {margin:{l:230, r:12, t:6, b:36}, yaxis:{automargin:true, gridcolor:"rgba(0,0,0,0)"}});
-  $("#p_kids").on("plotly_click", d => { const id = d.points[0].customdata; if (KIDS[id] && KIDS[id].length) { st.node = id; $("#causeIn").value = NODES[id].name; render() } });
-  // treemap of hierarchy
-  const bm = MET[st.metric].rate ? (MET[st.metric].f === "c" ? "cases" : MET[st.metric].f === "d" ? "deaths" : "dalys") : st.metric;
-  const ids = Object.keys(NODES).filter(id => { const v = val(id, M, bm, ci); return v != null && v > 0 });
-  const idset = new Set(ids);
-  plot("p_tm", [{type:"treemap", ids, labels:ids.map(i => NODES[i].name), parents:ids.map(i => idset.has(NODES[i].parent) ? NODES[i].parent : ""),
-    values:ids.map(i => { const tot = val(i, M, bm, ci), kid = (KIDS[i] || []).filter(k => idset.has(k)).reduce((s, k) => s + val(k, M, bm, ci), 0); return kid ? Math.max(tot - kid, 0) : tot }), branchvalues:"remainder", maxdepth:3, root:{color:"rgba(0,0,0,0)"},
-    marker:{colorscale:[[0,css("--seq0")],[1,css("--seq1")]], colors:ids.map(i => Math.log10(1 + val(i, M, bm, ci))), line:{width:1, color:css("--surface")}},
-    textfont:{color:"#fff"}, hovertemplate:"<b>%{label}</b><br>%{value:,.0f}<extra></extra>"}], {margin:{l:2, r:2, t:2, b:2}});
-  $("#p_tm").on("plotly_click", d => { const id = d.points[0].id; if (id && NODES[id]) { st.node = id; $("#causeIn").value = NODES[id].name; render() } });
-  // top counties
-  const v = vec(n, M, st.metric).map((x, i) => ({i, x})).filter(o => o.x != null).sort((a, b) => b.x - a.x).slice(0, 15).reverse();
-  plot("p_top", [{type:"bar", orientation:"h", x:v.map(o => o.x), y:v.map(o => CN[o.i].name), customdata:v.map(o => o.i), marker:{color:v.map(o => o.i === ci ? css("--orange") : css("--navy"))},
-    hovertemplate:"%{y}<br>%{x:,.1f}<extra></extra>"}], {margin:{l:110, r:12, t:6, b:36}, yaxis:{gridcolor:"rgba(0,0,0,0)"}});
-  $("#p_top").on("plotly_click", d => setCounty(d.points[0].customdata));
-  methodsDots("p_m8", n, ci);
+  const n = st.node, ci = st.county, M = st.method, mk = st.metric, S = methodSource(n, st.condSel), r = S.cond, short = m => m.replace(/_/g, " ");
+  const rate = MET[mk].rate, ADJ = ["M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6"];
+  st.kview = st.kview || "bar"; st.kscope = st.kscope || "top"; st.tview = st.tview || "bar"; st.tscope = st.tscope || "top";
+  const notesHtml = methodNoteList(S, n, ci), notes = notesHtml.map(plainText), meta = methodMeta(S, ci);
+  const adjRange = (k, i) => { const xs = ADJ.map(m => S.v(m, k, i)).filter(x => x != null); return xs.length ? [Math.min(...xs), Math.max(...xs)] : [null, null] };
+  // what the breakdown panel lists: other conditions in the same cause, the sub-causes, or the conditions of a leaf cause
+  const unitConds = u => D.cond.filter(c => c.unit === u);
+  const mode = r ? "sib" : (KIDS[n] && KIDS[n].length ? "kids" : "leaf");
+  const items = mode === "kids" ? KIDS[n].map(k => ({id:k, name:NODES[k].name, kind:"node", v:val(k, M, mk, ci)}))
+    : (mode === "sib" ? unitConds(r.unit) : unitConds(n)).map(c => ({id:c.code, name:condLabel(c), kind:"cond", v:methodSource(n, c.code).v(M, mk, ci)}));
+  const valid = items.filter(o => o.v != null && o.v > 0).sort((a, b) => b.v - a.v), tot = valid.reduce((s, o) => s + o.v, 0);
+  const bTitle = mode === "kids" ? `Sub-causes of ${NODES[n].name}` : mode === "sib" ? `${condLabel(r)} among the conditions of ${NODES[r.unit] ? NODES[r.unit].name : "its cause"}` : `Conditions in ${NODES[n].name}`;
+  const cv = S.vec(M, mk);
+
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><h3>${S.label}</h3><div class="sub">${cname(ci)} · ${short(M)} · ${MET[mk].label} highlighted · annual average ${MT.window}. Click a figure to change the metric.</div></div>
+  <div class="kpis" id="ckpis">${["cases", "deaths", "dalys", "prev", "mort"].map(k => { const x = S.v(M, k, ci), [lo, hi] = adjRange(k, ci);
+    return `<div class="kpi" data-k="${k}" style="cursor:pointer;${k === mk ? "outline:2px solid var(--accent);outline-offset:-2px" : ""}"><div class="l">${MET[k].label}</div><div class="v">${fmt(x, MET[k].rate)}</div><div class="r">${lo == null ? "&nbsp;" : `adjusted methods ${fmt(lo, MET[k].rate)} – ${fmt(hi, MET[k].rate)}`}</div></div>` }).join("")}</div>
+  <div class="grid g2"><div class="card"><h3>${bTitle}</h3><div class="sub">${MET[mk].label} · ${short(M)} · ${cname(ci)}. Click a ${mode === "kids" ? "sub-cause to drill down" : "condition to select it"}.</div>
+    ${vbar("cb", "<b>View and download.</b> The breakdown as a graph or a table, the largest 18 or all. Download the numbers (CSV, Excel, XML, JSON) or this view (PDF, PNG, JPEG).",
+      [{id:"sgkscope", key:"kscope", opts:[["top", "Largest 18"], ["all", "All"]]}, {id:"sgkview", key:"kview", opts:[["bar", "Graph"], ["table", "Table"]]}])}<div id="cbbody"></div></div>
+  <div class="card"><h3>Counties — ${MET[mk].label}</h3><div class="sub">${S.label} · ${short(M)}${ci >= 0 ? " · " + cname(ci) + " in orange" : ""}. Click a county to select it.</div>
+    ${vbar("tc", "<b>View and download.</b> Counties ranked as a graph or a table, the top 15 or all 47. Download the numbers (CSV, Excel, XML, JSON) or this view (PDF, PNG, JPEG).",
+      [{id:"sgtscope", key:"tscope", opts:[["top", "Top 15"], ["all", "All 47"]]}, {id:"sgtview", key:"tview", opts:[["bar", "Graph"], ["table", "Table"]]}])}<div id="tcbody"></div></div></div>
+  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Hierarchy treemap</h3><div class="sub">${r ? `${condLabel(r)} is part of ${NODES[r.unit] ? NODES[r.unit].name : "its cause"}. ` : ""}Size = ${MET[rate ? {c:"cases", d:"deaths", a:"dalys"}[MET[mk].f] : mk].label}, ${short(M)}, ${cname(ci)}; click a block to select it.</div><div id="p_tm" class="plot"></div></div>
+  <div class="card"><h3>All methods — ${MET[mk].label}</h3><div class="sub">${S.label} · ${cname(ci)} · ${short(M)} highlighted. Full comparison on the <a href="#" id="toMeth">Methods compared</a> tab.</div><div id="p_m8" class="plot"></div></div></div>
+  <div class="card" style="margin-top:14px">${notesOl(notesHtml)}</div>`;
+  $("#ckpis").onclick = e => { const k = e.target.closest("[data-k]"); if (k) { st.metric = k.dataset.k; render() } };
+  $("#toMeth").onclick = e => { e.preventDefault(); st.tab = "methods"; render() };
+  const pickItem = o => { if (o.kind === "cond") pickCond(o.id); else { st.node = o.id; $("#causeIn").value = NODES[o.id].name; render() } };
+
+  // ---- breakdown ----
+  function bdata() {
+    const list = st.kscope === "all" ? valid : valid.slice(0, 18);
+    return {title:bTitle, head:[mode === "kids" ? "Sub-cause" : "Condition", MET[mk].label, "Share of listed (%)"], keys:["name", mk, "share_pct"],
+      rows:list.map(o => [o.name, o.v, rate || !tot ? null : 100 * o.v / tot]), list, notes, hiRow:list.findIndex(o => r && o.id === r.code),
+      cell:(x, j) => j === 0 ? x[0] : j === 1 ? fmt(x[1], rate) : x[2] == null ? "–" : x[2].toFixed(1) + "%"};
+  }
+  function bdraw() {
+    const d = bdata(), box = $("#cbbody");
+    if (!d.rows.length) box.innerHTML = `<p class="note">No ${MET[mk].label.toLowerCase()} for this selection under ${short(M)}${ci >= 0 ? " in " + cname(ci) : ""}${r ? " (county values are held only for conditions with at least 10 consensus cases a year)" : ""}.</p>`;
+    else if (st.kview === "table") {
+      box.innerHTML = `<div class="scroll" style="max-height:520px"><table class="t" id="cbtab"><thead><tr>${d.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
+        d.rows.map((x, k) => `<tr class="tr-row" data-k="${k}" style="${k === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.head.map((_, j) => `<td>${d.cell(x, j)}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>";
+      $("#cbtab").onclick = e => { const t = e.target.closest("tr[data-k]"); if (t) pickItem(d.list[+t.dataset.k]) }; sortable($("#cbtab"));
+    } else {
+      const g = [...d.list].reverse();
+      box.innerHTML = `<div id="p_kids" style="height:${Math.max(320, g.length * 22 + 60)}px"></div>`;
+      plot("p_kids", [{type:"bar", orientation:"h", x:g.map(o => o.v), y:g.map(o => o.name.length > 48 ? o.name.slice(0, 46) + "…" : o.name), customdata:g.map((_, k) => g.length - 1 - k),
+        text:g.map(o => fmt(o.v, rate)), textposition:"outside", cliponaxis:false, marker:{color:g.map(o => r && o.id === r.code ? css("--orange") : css("--blue"))},
+        hovertemplate:"%{y}<br>%{text}<extra></extra>"}], {margin:{l:230, r:60, t:6, b:36}, yaxis:{automargin:true, gridcolor:"rgba(0,0,0,0)"}, bargap:0.25});
+      $("#p_kids").on("plotly_click", e => pickItem(d.list[e.points[0].customdata]));
+    }
+    setFormats("cb", st.kview === "table" ? "Table as image / document" : "Graph as image / document", st.kview === "bar" ? [["svg", "SVG"]] : [], st.kview === "table" ? "xlsx" : "png");
+  }
+  wireSeg("sgkscope", "kscope", bdraw); wireSeg("sgkview", "kview", bdraw); bdraw();
+  $("#cb_dl").onclick = () => exportView($("#cb_fmt").value, {name:["breakdown", r ? r.code : NODES[n].name, M, mk].join("_"), data:bdata(), meta, sub:`${S.label} · ${cname(ci)} · ${short(M)}`,
+    images:st.kview === "bar" && $("#p_kids") ? () => plotImgs([$("#p_kids")], () => 1100, g => g.offsetHeight) : null,
+    vector:(fm, name) => Plotly.downloadImage($("#p_kids"), {format:fm, filename:name.replace(/\.[a-z]+$/, ""), width:1100, height:$("#p_kids").offsetHeight})}, $("#cb_dl"));
+
+  // ---- counties ----
+  function tdata() {
+    const order = [...cv.keys()].filter(i => cv[i] != null).sort((a, b) => cv[b] - cv[a]), list = st.tscope === "all" ? order : order.slice(0, 15);
+    return {title:`Counties — ${MET[mk].label}`, head:["Rank", "County", MET[mk].label, "Adjusted methods, low", "Adjusted methods, high"], keys:["rank", "county", mk, "low", "high"],
+      rows:list.map((i, k) => [k + 1, CN[i].name, cv[i], ...adjRange(mk, i)]), order:list, notes, hiRow:list.indexOf(ci),
+      cell:(x, j) => j < 2 ? x[j] : fmt(x[j], rate)};
+  }
+  function tdraw() {
+    const d = tdata(), box = $("#tcbody");
+    if (!d.rows.length) box.innerHTML = `<p class="note">No county values for ${S.label} and this metric${r ? " (county values are held only for conditions with at least 10 consensus cases a year)" : ""}.</p>`;
+    else if (st.tview === "table") {
+      box.innerHTML = `<div class="scroll" style="max-height:520px"><table class="t" id="tctab"><thead><tr>${d.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
+        d.rows.map((x, k) => `<tr class="tr-row" data-i="${d.order[k]}" style="${k === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.head.map((_, j) => `<td>${d.cell(x, j)}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>";
+      $("#tctab").onclick = e => { const t = e.target.closest("tr[data-i]"); if (t) setCounty(+t.dataset.i) }; sortable($("#tctab"));
+    } else {
+      const g = [...d.order].reverse();
+      box.innerHTML = `<div id="p_top" style="height:${Math.max(320, g.length * 21 + 60)}px"></div>`;
+      plot("p_top", [{type:"bar", orientation:"h", x:g.map(i => cv[i]), y:g.map(i => CN[i].name), customdata:g, text:g.map(i => fmt(cv[i], rate)), textposition:"outside", cliponaxis:false,
+        marker:{color:g.map(i => i === ci ? css("--orange") : css("--navy"))}, hovertemplate:"%{y}<br>%{text}<extra></extra>"}], {margin:{l:120, r:60, t:6, b:36}, yaxis:{gridcolor:"rgba(0,0,0,0)"}, bargap:0.25});
+      $("#p_top").on("plotly_click", e => setCounty(e.points[0].customdata));
+    }
+    setFormats("tc", st.tview === "table" ? "Table as image / document" : "Graph as image / document", st.tview === "bar" ? [["svg", "SVG"]] : [], st.tview === "table" ? "xlsx" : "png");
+  }
+  wireSeg("sgtscope", "tscope", tdraw); wireSeg("sgtview", "tview", tdraw); tdraw();
+  $("#tc_dl").onclick = () => exportView($("#tc_fmt").value, {name:["counties", r ? r.code : NODES[n].name, M, mk].join("_"), data:tdata(), meta, sub:`${S.label} · ${short(M)} · ranked by ${MET[mk].label}`,
+    images:st.tview === "bar" && $("#p_top") ? () => plotImgs([$("#p_top")], () => 1100, g => g.offsetHeight) : null,
+    vector:(fm, name) => Plotly.downloadImage($("#p_top"), {format:fm, filename:name.replace(/\.[a-z]+$/, ""), width:1100, height:$("#p_top").offsetHeight})}, $("#tc_dl"));
+
+  // ---- treemap of the hierarchy (cause level) ----
+  const bm = rate ? {c:"cases", d:"deaths", a:"dalys"}[MET[mk].f] : mk;
+  const ids = Object.keys(NODES).filter(id => { const v = val(id, M, bm, ci); return v != null && v > 0 }), idset = new Set(ids);
+  if (ids.length) {
+    plot("p_tm", [{type:"treemap", ids, labels:ids.map(i => NODES[i].name), parents:ids.map(i => idset.has(NODES[i].parent) ? NODES[i].parent : ""),
+      values:ids.map(i => { const t = val(i, M, bm, ci), kid = (KIDS[i] || []).filter(k => idset.has(k)).reduce((s, k) => s + val(k, M, bm, ci), 0); return kid ? Math.max(t - kid, 0) : t }), branchvalues:"remainder", maxdepth:3,
+      level:idset.has(r ? r.unit : n) && (r ? r.unit : n) !== "ALL" ? NODES[r ? r.unit : n].parent : undefined, root:{color:"rgba(0,0,0,0)"},
+      marker:{colorscale:[[0, css("--seq0")], [1, css("--seq1")]], colors:ids.map(i => Math.log10(1 + val(i, M, bm, ci))), line:{width:ids.map(i => i === (r ? r.unit : n) ? 3 : 1), color:ids.map(i => i === (r ? r.unit : n) ? css("--orange") : css("--surface"))}},
+      textfont:{color:"#fff"}, hovertemplate:"<b>%{label}</b><br>%{value:,.0f}<extra></extra>"}], {margin:{l:2, r:2, t:2, b:2}});
+    $("#p_tm").on("plotly_click", d => { const id = d.points[0].id; if (id && NODES[id]) { st.condSel = null; $("#condIn").value = ""; st.node = id; $("#causeIn").value = NODES[id].name; render() } });
+  } else $("#p_tm").innerHTML = `<p class="note">No values for this metric and method.</p>`;
+  methodsDots("p_m8", n, ci, S);
 }
 /* IHME figures for a cause, matched to the chosen metric (comparison only, never used in an estimate) */
 const IHME_FOR = {cases:[["prev","n","IHME prevalence"],["inc","n","IHME incidence"]], prev:[["prev","r","IHME prevalence"],["inc","r","IHME incidence"]],
@@ -286,64 +367,348 @@ function ihmeRows(n, ci, mk) {
   if (x && ci < 0 && (mk === "cases" || mk === "prev")) return [{label:"IHME incidence 2023", v:mk === "cases" ? x.n : x.r, lo:mk === "cases" ? x.lo : x.rlo, hi:mk === "cases" ? x.hi : x.rhi}];
   return [];
 }
-function methodsDots(id, n, ci) {
-  const rows = METHODS.map(m => ({m, v:val(n, m, st.metric, ci)})).filter(o => o.v != null);
-  const traces = rows.map(o => ({type:"bar", x:[o.v], y:[o.m.replace(/_/g, " ")], orientation:"h", marker:{color:mcol(o.m)}, showlegend:false,
+function methodsDots(id, n, ci, S) {
+  S = S || methodSource(n, null);
+  const rows = METHODS.map(m => ({m, v:S.v(m, st.metric, ci)})).filter(o => o.v != null);
+  if (!rows.length) { $("#" + id).innerHTML = `<p class="note">${MET[st.metric].label} cannot be computed for ${S.label}${ci < 0 ? "" : " in " + cname(ci)}.</p>`; return }
+  const traces = rows.map(o => ({type:"bar", x:[o.v], y:[o.m.replace(/_/g, " ")], orientation:"h", marker:{color:mcol(o.m), opacity:o.m === st.method ? 1 : 0.6}, showlegend:false,
     hovertemplate:o.m.replace(/_/g, " ") + "<br>%{x:,.1f}<extra></extra>"}));
   const rate = MET[st.metric].rate;
   traces.forEach((t, i) => Object.assign(t, {text:[fmt(rows[i].v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false}));
-  ihmeRows(n, ci, st.metric).forEach(o => traces.push({type:"bar", orientation:"h", x:[o.v], y:[o.label], showlegend:false, text:[fmt(o.v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false,
+  (S.cond ? [] : ihmeRows(n, ci, st.metric)).forEach(o => traces.push({type:"bar", orientation:"h", x:[o.v], y:[o.label], showlegend:false, text:[fmt(o.v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false,
     marker:{color:css("--m-IHME"), pattern:{shape:"/", solidity:0.25}}, error_x:{type:"data", symmetric:false, array:[Math.max(o.hi - o.v, 0)], arrayminus:[Math.max(o.v - o.lo, 0)], color:css("--ink2"), thickness:1.2},
     hovertemplate:o.label + "<br>" + fmt(o.v, rate) + " (95% interval " + fmt(o.lo, rate) + " to " + fmt(o.hi, rate) + ")<extra></extra>"}));
-  const [lo, hi] = rng(n, st.metric, ci);
+  const [lo, hi] = S.range(st.metric, ci);
   if (lo != null) traces.push({type:"scatter", mode:"lines", x:[lo, hi], y:["Consensus","Consensus"], line:{color:css("--orange"), width:3}, name:"Adjusted-method range", hoverinfo:"skip"});
   plot(id, traces, {margin:{l:130, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}, barmode:"overlay", showlegend:lo != null, legend:{orientation:"h", y:-0.22}});
 }
 
 function vMap(el) {
-  const n = st.node, M = st.method, mk = st.metric, v = vec(n, M, mk);
-  const vals = v.filter(x => x != null), lo = Math.min(...vals), hi = Math.max(...vals);
-  el.innerHTML = `<div class="grid g21"><div class="card"><h3>County map</h3><div class="sub">${NODES[n].name} · ${MET[mk].label} · ${M.replace(/_/g, " ")} — hover for detail, click to select</div>
-    <svg class="map" id="svgmap" viewBox="0 0 ${MT.geoW} ${MT.geoH}"></svg>
-    <div class="legend"><span>${fmt(lo, MET[mk].rate)}</span><div class="bar" style="background:linear-gradient(90deg,${seqColor(0)},${seqColor(1)})"></div><span>${fmt(hi, MET[mk].rate)}</span></div></div>
-    <div class="card"><h3>${cname(st.county)}</h3><div class="sub">County profile</div><div id="prof"></div></div></div>
-    <div class="card" style="margin-top:14px"><h3>All counties</h3><div class="sub">Rank, burden and 2022 → 2025-26 survey covariates</div><div class="scroll"><table class="t" id="ctab"></table></div></div>`;
-  const svg = $("#svgmap");
-  svg.innerHTML = CN.map((c, i) => { const x = v[i]; const t = x == null || hi === lo ? 0 : (x - lo) / (hi - lo);
-    return `<path data-i="${i}" class="${i === st.county ? "sel" : ""}" d="${c.d}" fill="${x == null ? css("--surface2") : seqColor(0.08 + 0.92 * t)}"></path>` }).join("");
-  svg.onmousemove = e => { const p = e.target.closest("path"); if (!p) return hideTip(); const i = +p.dataset.i;
-    showTip(e, `<b>${CN[i].name}</b><br>${MET[mk].label}: ${fmt(v[i], MET[mk].rate)}<br>Population ${CN[i].pop.toLocaleString()}`) };
-  svg.onmouseleave = hideTip; svg.onclick = e => { const p = e.target.closest("path"); if (p) setCounty(+p.dataset.i) };
+  const n = st.node, M = st.method, mk = st.metric, ci = st.county, S = methodSource(n, st.condSel), rate = MET[mk].rate, short = m => m.replace(/_/g, " ");
+  const v = S.vec(M, mk), vals = v.filter(x => x != null), lo = vals.length ? Math.min(...vals) : null, hi = vals.length ? Math.max(...vals) : null;
   const rank = [...v.keys()].filter(i => v[i] != null).sort((a, b) => v[b] - v[a]); const rk = {}; rank.forEach((i, r) => rk[i] = r + 1);
-  const ci = st.county;
-  $("#prof").innerHTML = ci < 0 ? `<p class="note">Select a county on the map to see its profile.</p>` :
-    `<table class="t">${["cases","deaths","dalys","prev","mort","dalyr"].map(k => `<tr><td>${MET[k].label}</td><td>${fmt(val(n, M, k, ci), MET[k].rate)}</td><td>${fmt(val(n, M, k, -1), MET[k].rate)} <span class="note">Kenya</span></td></tr>`).join("")}
+  const fillOf = i => { const x = v[i], t = x == null || hi === lo ? 0 : (x - lo) / (hi - lo); return x == null ? css("--surface2") : seqColor(0.08 + 0.92 * t) };
+  const L = methodNoteList(S, n, ci);
+  const notesHtml = [L[0], L[1], L[2], `Method shown: <b>${short(M)}</b>, ${METHOD_TEXT[M] || "see Methods & data"}. Change Method, Metric, cause or condition above to update this tab.`,
+    `Rank 1 is the county with the highest ${MET[mk].label.toLowerCase()} among the ${rank.length} counties with a value. The selected county is outlined on the map and highlighted in the table and graph.`,
+    "4+ ANC visits and facility delivery are county survey estimates from KDHS 2022 and mini-KDHS 2025-26 (share of women with a recent live birth). Mean years of education: KDHS 2022. Fully vaccinated 12-23 months: mini-KDHS 2025-26. Survey figures do not change with the condition, method or metric.",
+    L[L.length - 1]];
+  const noVals = `<p class="note">No county values for ${S.label} with ${short(M)} and ${MET[mk].label.toLowerCase()}${S.cond ? ". County values are held only for conditions with at least 10 consensus cases a year" : ""}.</p>`;
+  st.cview = st.cview || "table";
+  el.innerHTML = `<div class="grid g21"><div class="card"><h3>County map — ${MET[mk].label}</h3><div class="sub">${S.label} · ${short(M)} · hover for detail, click to select</div>
+    ${vbar("mp", "<b>View and download.</b> Download this map as an image (PNG, JPEG, SVG) or a PDF, or its county values as data (CSV, Excel, XML, JSON).")}
+    ${vals.length ? `<svg class="map" id="svgmap" viewBox="0 0 ${MT.geoW} ${MT.geoH}"></svg>
+    <div class="legend"><span>${fmt(lo, rate)}</span><div class="bar" style="background:linear-gradient(90deg,${seqColor(0)},${seqColor(1)})"></div><span>${fmt(hi, rate)}</span></div>` : noVals}</div>
+    <div class="card"><h3>${cname(ci)}</h3><div class="sub">County profile · ${S.label} · ${short(M)}</div><div id="prof"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>All counties</h3><div class="sub">Rank, burden and 2022 → 2025-26 survey covariates · ${S.label} · ${short(M)} · ranked by ${MET[mk].label}</div>
+    ${vbar("ct", "<b>View and download.</b> See all 47 counties as a table or a ranked bar graph; click a county to select it. Download the numbers (CSV, Excel, XML, JSON) or this view (PDF, PNG, JPEG).",
+      [{id:"sgct", key:"cview", opts:[["table", "Table"], ["bar", "Graph"]]}])}
+    <div id="cbody"></div>${notesOl(notesHtml)}</div>`;
+  const notes = notesHtml.map(plainText), meta = methodMeta(S, ci);
+
+  // ---- map ----
+  if (vals.length) {
+    const svg = $("#svgmap");
+    svg.innerHTML = CN.map((c, i) => `<path data-i="${i}" class="${i === ci ? "sel" : ""}" d="${c.d}" fill="${fillOf(i)}"></path>`).join("");
+    svg.onmousemove = e => { const p = e.target.closest("path"); if (!p) return hideTip(); const i = +p.dataset.i;
+      showTip(e, `<b>${CN[i].name}</b><br>${MET[mk].label}: ${fmt(v[i], rate)}${rk[i] ? ` (rank ${rk[i]} of ${rank.length})` : ""}<br>Population ${CN[i].pop.toLocaleString()}`) };
+    svg.onmouseleave = hideTip; svg.onclick = e => { const p = e.target.closest("path"); if (p) setCounty(+p.dataset.i) };
+  }
+  const mapSvg = () => { const W = MT.geoW, H = MT.geoH, fs = W / 40, LH = fs * 4, sf = css("--surface"), ink = css("--ink2");
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + LH}" width="${W}" height="${H + LH}"><rect width="100%" height="100%" fill="${sf}"/>` +
+      `<defs><linearGradient id="g"><stop offset="0" stop-color="${seqColor(0)}"/><stop offset="1" stop-color="${seqColor(1)}"/></linearGradient></defs>` +
+      CN.map((c, i) => `<path d="${c.d}" fill="${fillOf(i)}" stroke="${i === ci ? css("--orange") : sf}" stroke-width="${i === ci ? 2.6 : 0.7}"/>`).join("") +
+      `<g font-family="Helvetica, Arial, sans-serif" font-size="${fs}" fill="${ink}"><text x="${W * 0.05}" y="${H + fs * 1.3}">${xmlEsc(MET[mk].label)}</text>` +
+      `<text x="${W * 0.05}" y="${H + fs * 3}">${fmt(lo, rate)}</text><rect x="${W * 0.2}" y="${H + fs * 2.1}" width="${W * 0.55}" height="${fs * 0.9}" rx="${fs * 0.4}" fill="url(#g)"/>` +
+      `<text x="${W * 0.78}" y="${H + fs * 3}">${fmt(hi, rate)}</text></g></svg>` };
+  $("#mp_fmt") && setFormats("mp", "Map as image / document", [["svg", "SVG"]], "png");
+  $("#mp_dl").onclick = () => { if (!vals.length) return alert("No county values to download for this selection.");
+    const rows = rank.map(i => [CN[i].name, CN[i].pop, v[i], rk[i]]);
+    exportView($("#mp_fmt").value, {name:["map", S.cond ? S.cond.code : NODES[n].name, M, mk].join("_"), sub:`${S.label} · ${short(M)}`, meta,
+      data:{title:`County map — ${MET[mk].label}`, head:["County", "Population", MET[mk].label, "Rank"], keys:["county", "population", mk, "rank"], rows, notes, hiRow:rank.indexOf(ci),
+        cell:(r, j) => j === 0 ? r[0] : j === 1 ? r[1].toLocaleString() : j === 2 ? fmt(r[2], rate) : String(r[3])},
+      images:async () => [{label:"", img:await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(mapSvg()))}],
+      vector:async (fm, name) => saveBlob(new Blob([mapSvg()], {type:"image/svg+xml"}), name)}, $("#mp_dl")) };
+
+  // ---- county profile ----
+  $("#prof").innerHTML = ci < 0 ? `<p class="note">Select a county on the map, the table or the graph to see its profile.</p>` :
+    `<table class="t">${["cases","deaths","dalys","prev","mort","dalyr"].map(k => `<tr><td>${MET[k].label}</td><td style="${k === mk ? "font-weight:700" : ""}">${fmt(S.v(M, k, ci), MET[k].rate)}</td><td>${fmt(S.v(M, k, -1), MET[k].rate)} <span class="note">Kenya</span></td></tr>`).join("")}
     <tr><td>Rank (${MET[mk].label})</td><td>${rk[ci] || "–"} / ${rank.length}</td><td></td></tr>
-    <tr><td>4+ ANC visits</td><td>${pc(CN[ci].anc22)} → ${pc(CN[ci].anc25)}</td><td class="note">KDHS22 → mKDHS25</td></tr>
-    <tr><td>Facility delivery</td><td>${pc(CN[ci].fdel22)} → ${pc(CN[ci].fdel25)}</td><td></td></tr>
+    <tr><td>4+ ANC visits</td><td>${segHtml(trendSegs(CN[ci].anc22, CN[ci].anc25))}</td><td class="note">KDHS22 → mKDHS25</td></tr>
+    <tr><td>Facility delivery</td><td>${segHtml(trendSegs(CN[ci].fdel22, CN[ci].fdel25))}</td><td></td></tr>
     <tr><td>Mean years of education</td><td>${CN[ci].edu22 != null ? CN[ci].edu22.toFixed(1) : "–"}</td><td class="note">KDHS22</td></tr>
     <tr><td>Fully vaccinated 12-23m</td><td>${pc(CN[ci].vacc25)}</td><td class="note">mKDHS25</td></tr></table>`;
-  $("#ctab").innerHTML = `<thead><tr><th>County</th><th>Population</th><th>${MET[mk].label}</th><th>Rank</th><th>Cases/yr</th><th>Deaths/yr</th><th>DALYs/yr</th><th>4+ANC 22→25</th><th>Facility delivery 22→25</th></tr></thead><tbody>` +
-    CN.map((c, i) => `<tr class="tr-row" data-i="${i}"><td>${c.name}</td><td>${c.pop.toLocaleString()}</td><td>${fmt(v[i], MET[mk].rate)}</td><td>${rk[i] || "–"}</td><td>${fmt(val(n, M, "cases", i))}</td><td>${fmt(val(n, M, "deaths", i))}</td><td>${fmt(val(n, M, "dalys", i))}</td><td>${pc(c.anc22)} → ${pc(c.anc25)}</td><td>${pc(c.fdel22)} → ${pc(c.fdel25)}</td></tr>`).join("") + "</tbody>";
-  $("#ctab").onclick = e => { const r = e.target.closest("tr[data-i]"); if (r) setCounty(+r.dataset.i) };
-  sortable($("#ctab"));
+
+  // ---- all counties: table or ranked graph, same rows for both and for downloads ----
+  const p100 = x => x == null ? null : x * 100;
+  function cdata() {
+    const order = [...rank, ...[...v.keys()].filter(i => v[i] == null)];
+    const pp = (a, b) => a == null || b == null ? null : Math.round(b * 100) - Math.round(a * 100);
+    // data downloads keep each survey year and the change as numbers; the screen and images show one column with an arrow
+    const rows = order.map(i => { const c = CN[i]; return [c.name, c.pop, v[i], rk[i] || null, S.v(M, "cases", i), S.v(M, "deaths", i), S.v(M, "dalys", i),
+      p100(c.anc22), p100(c.anc25), pp(c.anc22, c.anc25), p100(c.fdel22), p100(c.fdel25), pp(c.fdel22, c.fdel25)] });
+    const cell = (r, j) => j === 0 ? r[0] : j === 1 ? r[1].toLocaleString() : j === 2 ? fmt(r[2], rate) : j === 3 ? (r[3] == null ? "–" : String(r[3])) : j <= 6 ? fmt(r[j]) : (r[j] == null ? "–" : r[j].toFixed(0) + (j === 9 || j === 12 ? " pp" : "%"));
+    const prop = x => x == null ? null : x / 100;
+    return {title:"All counties", order, rows, notes, hiRow:order.indexOf(ci), hiCol:2,
+      head:["County", "Population", MET[mk].label, "Rank", "Cases per year", "Deaths per year", "DALYs per year", "4+ ANC 2022 (%)", "4+ ANC 2025-26 (%)", "4+ ANC change (percentage points)", "Facility delivery 2022 (%)", "Facility delivery 2025-26 (%)", "Facility delivery change (percentage points)"],
+      keys:["county", "population", mk, "rank", "cases", "deaths", "dalys", "anc4_2022_pct", "anc4_2025_26_pct", "anc4_change_pp", "facility_delivery_2022_pct", "facility_delivery_2025_26_pct", "facility_delivery_change_pp"],
+      dhead:["County", "Population", MET[mk].label, "Rank", "Cases per year", "Deaths per year", "DALYs per year", "4+ ANC 22→25", "Facility delivery 22→25"],
+      cell, dcell:(r, j) => j <= 6 ? cell(r, j) : j === 7 ? trendSegs(prop(r[7]), prop(r[8])) : trendSegs(prop(r[10]), prop(r[11]))};
+  }
+  function cdraw() {
+    const d = cdata(), box = $("#cbody");
+    if (st.cview === "table") {
+      box.innerHTML = `<div class="scroll"><table class="t" id="ctab"><thead><tr>${d.dhead.map((h, j) => `<th style="${j === d.hiCol ? "background:var(--surface2)" : ""}">${h}</th>`).join("")}</tr></thead><tbody>` +
+        d.rows.map((r, k) => `<tr class="tr-row" data-i="${d.order[k]}" style="${k === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.dhead.map((_, j) => `<td style="${j === d.hiCol ? "font-weight:700" : ""}">${segHtml(d.dcell(r, j))}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>";
+      $("#ctab").onclick = e => { const r = e.target.closest("tr[data-i]"); if (r) setCounty(+r.dataset.i) };
+      sortable($("#ctab"));
+    } else {
+      const g = d.order.filter(i => v[i] != null).reverse();
+      if (!g.length) { box.innerHTML = noVals; } else {
+        box.innerHTML = `<div id="p_cbar" style="height:${Math.max(360, g.length * 21 + 70)}px"></div>`;
+        plot("p_cbar", [{type:"bar", orientation:"h", x:g.map(i => v[i]), y:g.map(i => CN[i].name), customdata:g, text:g.map(i => fmt(v[i], rate)), textposition:"outside", cliponaxis:false,
+          marker:{color:g.map(i => i === ci ? css("--orange") : css("--navy"))}, hovertemplate:"%{y}<br>" + MET[mk].label + ": %{text}<extra></extra>"}],
+          {margin:{l:120, r:60, t:6, b:36}, yaxis:{gridcolor:"rgba(0,0,0,0)", tickfont:{size:13}}, bargap:0.25});
+        $("#p_cbar").on("plotly_click", e => setCounty(e.points[0].customdata));
+      }
+    }
+    setFormats("ct", st.cview === "table" ? "Table as image / document" : "Graph as image / document", st.cview === "bar" ? [["svg", "SVG"]] : [], st.cview === "table" ? "xlsx" : "png");
+  }
+  wireSeg("sgct", "cview", cdraw); cdraw();
+  $("#ct_dl").onclick = () => exportView($("#ct_fmt").value, {name:["counties", S.cond ? S.cond.code : NODES[n].name, M, mk].join("_"), data:cdata(), meta,
+    sub:`Rank, burden and 2022 → 2025-26 survey covariates · ${S.label} · ${short(M)} · ranked by ${MET[mk].label}`,
+    images:st.cview === "bar" && $("#p_cbar") ? () => plotImgs([$("#p_cbar")], () => 1100, g => g.offsetHeight) : null,
+    vector:(fm, name) => Plotly.downloadImage($("#p_cbar"), {format:fm, filename:name.replace(/\.[a-z]+$/, ""), width:1100, height:$("#p_cbar").offsetHeight})}, $("#ct_dl"));
 }
 const pc = x => x == null ? "–" : (x * 100).toFixed(0) + "%";
+/* survey change 2022 -> 2025-26 in whole percentage points: green ▲ = improvement, red ▼ = drop, black → = same */
+function trendSegs(a, b) {            // a, b: proportions (0-1) or null; returns [[text, colour], ...]
+  const ink = css("--ink");
+  if (a == null || b == null) return [[pc(a) + " → " + pc(b), ink]];
+  const d = Math.round(b * 100) - Math.round(a * 100);
+  return [[pc(a) + " ", ink], d > 0 ? ["▲", css("--green")] : d < 0 ? ["▼", "#c62828"] : ["→", ink], [" " + pc(b), ink]];
+}
+const segHtml = s => Array.isArray(s) ? s.map(([t, c]) => t.length === 1 && "▲▼→".includes(t) ? `<span style="color:${c};font-weight:700">${t}</span>` : t).join("") : s;
 
+/* values for the Methods compared tab: the selected ICD-11 condition if there is one, else the selected cause */
+function methodSource(n, code) {
+  const r = code ? D.cond.find(c => c.code === code) : null;
+  if (!r) return {label:NODES[n].name, cond:null, v:(m, mk, i) => val(n, m, mk, i), vec:(m, mk) => vec(n, m, mk), range:(mk, i) => rng(n, mk, i)};
+  const NP = Object.values(D.avgpop).reduce((a, b) => a + b, 0), K = {c:0, d:1, y:2, l:3, a:4};
+  const raw = (m, f, i) => { const mi = METHODS.indexOf(m), k = K[f]; if (mi < 0 || k == null) return null;
+    if (i < 0) return r.m && r.m[k] != null ? r.m[k][mi] : null;
+    return r.km && r.km[mi] && r.km[mi][k] ? r.km[mi][k][i] : null };
+  const v = (m, mk, i) => { const M = MET[mk], x = raw(m, M.f, i); return x == null || !M.rate ? x : x / (i < 0 ? NP : D.avgpop[CN[i].ck]) * 1e5 };
+  return {label:condLabel(r), cond:r, v, vec:(m, mk) => CN.map((_, i) => v(m, mk, i)), range:() => [null, null]};
+}
+function methodNoteList(S, n, ci) {
+  const r = S.cond, N = NODES[n], out = [];
+  if (r) out.push(`Values are for the single ICD-11 code ${r.code}. County values are held in the dashboard only for conditions with at least 10 consensus cases a year; others show “–” at county level.`);
+  else if (n === "ALL") out.push(`<b>All conditions (tracker-recorded)</b> adds up every ICD-11 condition recorded in the KHIS Tracker M&amp;M module over ${MT.window}. Conditions never recorded in the tracker are not included, so these totals are not all-cause burden for Kenya.`);
+  else out.push(`Values add up all ICD-11 conditions mapped to ${N.name} and its sub-causes.`);
+  out.push(`Counts are annual averages over ${MT.window}. Rates are per 100,000 KNBS projected population${ci < 0 ? " for Kenya" : " of " + cname(ci)}.`);
+  const dw = r ? (r.dw == null ? "This condition has no disability weight, so YLD and DALYs cannot be computed." : null)
+               : (N.dw_cov != null && N.dw_cov < 0.999 ? `YLD and DALYs are partial: disability weights cover ${(N.dw_cov * 100).toFixed(0)}% of cases in this selection.` : null);
+  out.push(dw || "YLD and DALYs exist only for conditions with a disability weight.");
+  out.push("Unadjusted is the raw tracker count. M1-M5 correct for facility reporting using different weights (facility reporting rate, catchment population, bed capacity, level 4-6 facilities, MOH 718 reporting rate). Consensus is the median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 MOH 718 is shown on its own and is not part of Consensus.");
+  const bc = r ? (r.bay ? null : "No usable Bayesian fit for this condition: the Bayesian row at county level uses the classical consensus.")
+               : (N.bayes_cov != null && N.bayes_cov < 0.999 ? `The Bayesian (INLA BYM2) fit covers ${(N.bayes_cov * 100).toFixed(0)}% of cases; the rest uses the classical consensus.` : null);
+  out.push(bc || "Bayesian is the INLA BYM2 spatial model.");
+  out.push("Triangulated is Consensus raised wherever utilisation, SHA claims, programme or registered-death data are higher. Claims cover April to November 2025 and include check-ups and screening.");
+  out.push("Low and High: on the Consensus row, the lowest and highest adjusted method (the range of the Consensus); on IHME rows, the IHME 95% interval. IHME figures are for comparison only and do not change any estimate. “% of Consensus” is each value as a percentage of the Consensus value.");
+  out.push("“–” means not computable or no data. The selected method and metric are highlighted; change Method, Metric or County above to update this panel.");
+  return out;
+}
+const plainText = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent };
+
+/* ---------- export helpers (no external libraries: the dashboard works offline) ---------- */
+function saveBlob(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
+const xmlEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 }
+function concatBytes(parts) { const len = parts.reduce((s, p) => s + p.length, 0), out = new Uint8Array(len); let o = 0; parts.forEach(p => { out.set(p, o); o += p.length }); return out }
+function zipStore(files) {          // files: [[name, string]]; stored (uncompressed) zip
+  const enc = new TextEncoder(), local = [], central = []; let off = 0;
+  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  files.forEach(([name, text]) => {
+    const nb = enc.encode(name), data = enc.encode(text), c = crc32(data);
+    const head = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)];
+    local.push(new Uint8Array([0x50, 0x4b, 3, 4, ...head]), nb, data);
+    central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...head, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+    off += 30 + nb.length + data.length;
+  });
+  const cd = concatBytes(central);
+  return concatBytes([...local, cd, new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cd.length), ...u32(off), 0, 0])]);
+}
+function xlsxBlob(rows, sheet) {    // rows: arrays of numbers / strings / null
+  const col = i => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26) } return s };
+  const body = rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => v == null || v === "" ? "" : typeof v === "number" && isFinite(v)
+    ? `<c r="${col(ci)}${ri + 1}"><v>${v}</v></c>` : `<c r="${col(ci)}${ri + 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`).join("") + `</row>`).join("");
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return new Blob([zipStore([
+    ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+    ["_rels/.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml", X + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEsc(sheet.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ["xl/worksheets/sheet1.xml", X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`]])],
+    {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+function pdfFromJpeg(dataUrl, w, h, scale) {   // one page holding the image at its natural size
+  const bin = atob(dataUrl.split(",")[1]), img = Uint8Array.from(bin, c => c.charCodeAt(0)), enc = new TextEncoder();
+  const pw = (w / scale * 0.75).toFixed(2), ph = (h / scale * 0.75).toFixed(2), draw = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  const parts = [], offs = []; let len = 0; const add = p => { const b = typeof p === "string" ? enc.encode(p) : p; parts.push(b); len += b.length };
+  const obj = (i, s) => { offs[i] = len; add(`${i} 0 obj\n${s}\nendobj\n`) };
+  add("%PDF-1.4\n");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  offs[4] = len; add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n`); add(img); add("\nendstream\nendobj\n");
+  obj(5, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  const x = len; add(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map(i => String(offs[i]).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`);
+  return new Blob([concatBytes(parts)], {type:"application/pdf"});
+}
+function wrapText(ctx, text, width) { const out = []; let line = ""; text.split(/\s+/).forEach(w => { const t = line ? line + " " + w : w; if (ctx.measureText(t).width > width && line) { out.push(line); line = w } else line = t }); if (line) out.push(line); return out }
+/* draws the panel (title, sub-title, table or graph images, numbered notes) on a canvas */
+async function panelCanvas(d, imgs) {
+  const sc = 2, W = 1200, pad = 24, ff = "Inter, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif";
+  const bg = css("--surface") || "#fff", ink = css("--ink") || "#111", ink2 = css("--ink2") || "#555", line = css("--line") || "#ddd", hl = css("--surface2") || "#eef";
+  const m = document.createElement("canvas").getContext("2d");
+  m.font = `13px ${ff}`; const notes = d.notes.map((t, i) => wrapText(m, `${i + 1}. ${t}`, W - 2 * pad));
+  m.font = `14px ${ff}`; const sub = wrapText(m, d.sub, W - 2 * pad);
+  let body = 0, cw = [];
+  if (imgs) { const cols = imgs.length > 1 ? 2 : 1, iw = (W - 2 * pad - (cols - 1) * 12) / cols; imgs.forEach(o => o.w = iw); body = 0;
+    for (let i = 0; i < imgs.length; i += cols) body += Math.max(...imgs.slice(i, i + cols).map(o => o.w * o.img.height / o.img.width + (o.label ? 22 : 0))) + 12 }
+  const HD = d.dhead || d.head, CELL = d.dcell || d.cell, txt = s => Array.isArray(s) ? s.map(x => x[0]).join("") : s;
+  if (!imgs) { m.font = `bold 13px ${ff}`; cw = HD.map((h, j) => Math.max(m.measureText(h).width, ...d.rows.map(r => { m.font = `13px ${ff}`; return m.measureText(txt(CELL(r, j))).width })) + 18);
+    const tot = cw.reduce((a, b) => a + b, 0); if (tot > W - 2 * pad) cw = cw.map(c => c * (W - 2 * pad) / tot); body = 30 * (d.rows.length + 1) + 8 }
+  const H = pad + 30 + sub.length * 20 + 10 + body + 14 + notes.reduce((s, l) => s + l.length * 18 + 4, 0) + 26 + pad;
+  const cv = document.createElement("canvas"); cv.width = W * sc; cv.height = Math.ceil(H * sc);
+  const c = cv.getContext("2d"); c.scale(sc, sc); c.fillStyle = bg; c.fillRect(0, 0, W, H); c.textBaseline = "top";
+  let y = pad; c.fillStyle = ink; c.font = `bold 20px ${ff}`; c.fillText(d.title, pad, y); y += 30;
+  c.fillStyle = ink2; c.font = `14px ${ff}`; sub.forEach(s => { c.fillText(s, pad, y); y += 20 }); y += 10;
+  if (imgs) { const cols = imgs.length > 1 ? 2 : 1;
+    for (let i = 0; i < imgs.length; i += cols) { let rowH = 0;
+      imgs.slice(i, i + cols).forEach((o, k) => { const x = pad + k * (o.w + 12); let yy = y;
+        if (o.label) { c.fillStyle = ink; c.font = `bold 14px ${ff}`; c.fillText(o.label, x, yy); yy += 22 }
+        const ih = o.w * o.img.height / o.img.width; c.drawImage(o.img, x, yy, o.w, ih); rowH = Math.max(rowH, ih + (o.label ? 22 : 0)) });
+      y += rowH + 12 } }
+  else { const row = (cells, yy, bold, fill) => { if (fill) { c.fillStyle = hl; c.fillRect(pad, yy, W - 2 * pad, 30) } let x = pad;
+      cells.forEach((t, j) => { c.font = `${bold ? "bold " : ""}13px ${ff}`; const segs = Array.isArray(t) ? t : [[t, ink]];
+        const tw = segs.reduce((s, g) => s + c.measureText(g[0]).width, 0); let xx = j ? x + cw[j] - 9 - tw : x + 6;
+        segs.forEach(([s, col]) => { c.fillStyle = s.length === 1 && "▲▼".includes(s) ? col : ink; c.fillText(s, xx, yy + 8); xx += c.measureText(s).width }); x += cw[j] });
+      c.strokeStyle = line; c.beginPath(); c.moveTo(pad, yy + 30); c.lineTo(W - pad, yy + 30); c.stroke() };
+    row(HD, y, true, true); y += 30; d.rows.forEach((r, i) => { row(HD.map((_, j) => CELL(r, j)), y, i === d.hiRow, i === d.hiRow); y += 30 }); y += 8 }
+  y += 14; c.fillStyle = ink2; c.font = `13px ${ff}`; notes.forEach(l => { l.forEach(s => { c.fillText(s, pad, y); y += 18 }); y += 4 });
+  c.font = `12px ${ff}`; c.fillText(`Kenya Burden of Diseases · generated ${MT.updated} · exported ${new Date().toISOString().slice(0, 10)}`, pad, y + 6);
+  return cv;
+}
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src });
+
+/* ---------- reusable view-and-download row: description, view switches, format, Download ---------- */
+const FMT_DATA = [["csv", "CSV"], ["xlsx", "Excel (.xlsx)"], ["xml", "XML"], ["json", "JSON"]];
+function vbar(id, desc, segs) {
+  return `<div class="vbar"><div class="vdesc">${desc}</div><div class="vctl">` +
+    (segs || []).map(s => `<div class="seg" id="${s.id}">${s.opts.map(a => `<button data-v="${a[0]}" class="${st[s.key] === a[0] ? "on" : ""}">${a[1]}</button>`).join("")}</div>`).join("") +
+    `<select id="${id}_fmt" title="Download format"></select><button class="btn" id="${id}_dl">Download</button></div></div>`;
+}
+function setFormats(id, imgLabel, extra, dflt) {
+  const sel = $("#" + id + "_fmt"), keep = sel.value;
+  sel.innerHTML = [["Data", FMT_DATA], [imgLabel, [["pdf", "PDF"], ["png", "PNG"], ["jpeg", "JPEG"], ...(extra || [])]]]
+    .map(g => `<optgroup label="${g[0]}">${g[1].map(o => `<option value="${o[0]}">${o[1]}</option>`).join("")}</optgroup>`).join("");
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : dflt;
+}
+function wireSeg(id, key, cb) { $("#" + id).onclick = e => { const b = e.target.closest("button"); if (!b) return; st[key] = b.dataset.v; $("#" + id).querySelectorAll("button").forEach(z => z.classList.toggle("on", z === b)); cb() } }
+/* o: {name, data:{title, head, keys, rows, cell, notes, hiRow}, sub, meta:[[k, v]], images: async () => [{label, img}] (null = draw the table), vector: async fm => (svg / webp)} */
+async function exportView(fm, o, btn) {
+  const d = o.data, meta = o.meta, name = o.name.replace(/[^A-Za-z0-9]+/g, "_") + "." + (fm === "jpeg" ? "jpg" : fm);
+  const num = v => v == null || (typeof v === "number" && !isFinite(v)) ? null : typeof v === "number" ? Math.round(v * 100) / 100 : v;
+  const tab = d.rows.map(r => r.map(num)), notes = d.notes.map((t, i) => [`${i + 1}. ${t}`]);
+  btn.disabled = true; const label = btn.textContent; btn.textContent = "Preparing…";
+  try {
+    if (fm === "csv") { const q = v => v == null ? "" : typeof v === "number" ? v : `"${String(v).replace(/"/g, '""')}"`;
+      saveBlob(new Blob(["﻿" + [[d.title], ...meta, [], d.head, ...tab, [], ["Notes"], ...notes].map(r => r.map(q).join(",")).join("\r\n")], {type:"text/csv"}), name) }
+    else if (fm === "xlsx") saveBlob(xlsxBlob([[d.title], ...meta, [], d.head, ...tab, [], ["Notes"], ...notes], d.title.replace(/[\\\/?*\[\]:]/g, " ")), name);
+    else if (fm === "json") saveBlob(new Blob([JSON.stringify({title:d.title, ...Object.fromEntries(meta.map(a => [a[0].toLowerCase().replace(/\W+/g, "_"), a[1]])),
+        rows:tab.map(r => Object.fromEntries(d.keys.map((k, j) => [k, r[j]]))), notes:d.notes}, null, 2)], {type:"application/json"}), name);
+    else if (fm === "xml") saveBlob(new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n<export title="${xmlEsc(d.title)}" ${meta.map(a => `${a[0].toLowerCase().replace(/\W+/g, "_")}="${xmlEsc(a[1])}"`).join(" ")}>\n` +
+        tab.map(r => "  <row>" + d.keys.map((k, j) => `<${k}>${r[j] == null ? "" : xmlEsc(r[j])}</${k}>`).join("") + "</row>").join("\n") +
+        `\n  <notes>\n${d.notes.map((t, i) => `    <note n="${i + 1}">${xmlEsc(t)}</note>`).join("\n")}\n  </notes>\n</export>\n`], {type:"application/xml"}), name);
+    else if ((fm === "svg" || fm === "webp") && o.vector) await o.vector(fm, name);
+    else {
+      const cv = await panelCanvas({...d, sub:o.sub}, o.images ? await o.images() : null);
+      if (fm === "png") cv.toBlob(b => saveBlob(b, name), "image/png");
+      else if (fm === "jpeg") cv.toBlob(b => saveBlob(b, name), "image/jpeg", 0.95);
+      else saveBlob(pdfFromJpeg(cv.toDataURL("image/jpeg", 0.95), cv.width, cv.height, 2), name);
+    }
+  } catch (e) { alert("Download failed: " + e.message) }
+  finally { btn.disabled = false; btn.textContent = label }
+}
+const plotImgs = async (divs, w, h) => Promise.all(divs.map(async g => ({label:g.dataset.label || "", img:await loadImg(await Plotly.toImage(g, {format:"png", width:w(g), height:h(g), scale:2}))})));
+const notesOl = list => `<ol class="note" style="margin:12px 0 0 18px;padding:0">${list.map(t => `<li style="margin-bottom:3px">${t}</li>`).join("")}</ol>`;
+const METHOD_TEXT = {Unadjusted:"the raw tracker count, with no correction for reporting", M1_Facility:"tracker counts corrected for the facility reporting rate", M2_Catchment:"tracker counts corrected using catchment population",
+  M3_BedCapacity:"tracker counts corrected using bed capacity", M1b_Level4_6:"tracker counts corrected using level 4-6 facilities", M5_MOH718:"tracker counts corrected using the MOH 718 reporting rate (not part of Consensus)",
+  Bayesian:"the INLA BYM2 spatial model; where no model was fitted, the classical consensus", Consensus:"the median of M1, M2, M3, M1b and, where fitted, Bayesian",
+  Triangulated:"Consensus raised wherever utilisation, SHA claims, programme or registered-death data are higher (claims cover April to November 2025)"};
+const methodMeta = (S, ci) => [["Selection", S.label], ["Place", cname(ci)], ["Method", st.method.replace(/_/g, " ")], ["Metric", MET[st.metric].label], ["Window", MT.window], ["Generated", MT.updated]];
+
+/* ---------- Methods compared: one panel, graph or table, selected metric or all metrics ---------- */
 function vMethods(el) {
-  const n = st.node, ci = st.county;
-  const rows = METHODS.map(m => ({m, ...Object.fromEntries(METRICS.map(x => [x.k, val(n, m, x.k, ci)]))}));
-  el.innerHTML = `<div class="grid g2"><div class="card"><h3>Estimate by method — ${MET[st.metric].label}</h3><div class="sub">${cname(ci)} · bars = point estimates; orange line = min–max of adjusted methods (range of the Consensus)</div><div id="p_md" class="plot"></div>
-    <div style="margin-top:6px">${METHODS.map(m => `<span class="methodchip"><i style="background:${mcol(m)}"></i>${m.replace(/_/g, " ")}</span>`).join("")}</div></div>
-    <div class="card"><h3>All metrics × all methods</h3><div class="sub">${NODES[n].name} · ${cname(ci)}</div><div class="scroll"><table class="t"><thead><tr><th>Method</th>${METRICS.map(x => `<th>${x.label.replace(" per year", "").replace(" per 100,000", "/100k")}</th>`).join("")}</tr></thead><tbody>` +
-    rows.map(r => `<tr><td><span class="methodchip"><i style="background:${mcol(r.m)}"></i>${r.m.replace(/_/g, " ")}</span></td>${METRICS.map(x => `<td>${fmt(r[x.k], x.rate)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>
-    <p class="note">Unadjusted = raw tracker count. M1-M5 correct for facility reporting using different weights (facility reporting rate, catchment population, bed capacity, level 4-6 facilities, MOH 718 reporting rate). Bayesian = INLA BYM2 spatial model. Consensus = median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 MOH 718 is shown on its own and is not part of Consensus. Triangulated = Consensus, raised wherever utilisation, claims, programme or registered-death data are higher.</p></div></div>
-    <div class="card" style="margin-top:14px"><h3>County spread across methods</h3><div class="sub">Each dot is one method for ${NODES[n].name}; counties sorted by Consensus</div><div id="p_sp" class="plot tall"></div></div>`;
-  methodsDots("p_md", n, ci);
-  ihmeCompare(el, n, ci);
-  const cons = vec(n, "Consensus", st.metric); const ord = [...cons.keys()].filter(i => cons[i] != null).sort((a, b) => cons[b] - cons[a]).slice(0, 30);
-  plot("p_sp", METHODS.map(m => { const vv = vec(n, m, st.metric); return {type:"scatter", mode:"markers", name:m.replace(/_/g, " "), x:ord.map(i => CN[i].name), y:ord.map(i => vv[i]),
-    marker:{color:mcol(m), size:m === "Consensus" ? 10 : 8, symbol:m === "Consensus" ? "diamond" : "circle", line:{width:1.5, color:css("--surface")}}, hovertemplate:"%{x}<br>" + m.replace(/_/g, " ") + ": %{y:,.1f}<extra></extra>"} }),
+  const n = st.node, ci = st.county, mk = st.metric, S = methodSource(n, st.condSel), short = m => m.replace(/_/g, " ");
+  st.mview = st.mview || "bar"; st.mscope = st.mscope || "one";
+  const notesHtml = methodNoteList(S, n, ci);
+  el.innerHTML = `<div class="card" id="mcard"><h3 id="mtitle"></h3><div class="sub" id="msub"></div>
+    ${vbar("mv", "<b>View and download.</b> Compare the methods as a graph or a table, for the selected metric or all metrics. Download the numbers (CSV, Excel, XML, JSON) or this view (PDF, PNG, JPEG).",
+      [{id:"sgscope", key:"mscope", opts:[["one", MET[mk].label], ["all", "All metrics"]]}, {id:"sgview", key:"mview", opts:[["bar", "Graph"], ["table", "Table"]]}])}
+    <div id="mbody"></div>${notesOl(notesHtml)}</div>
+    <div class="card" style="margin-top:14px"><h3>County spread across methods — ${MET[mk].label}</h3><div class="sub">Each dot is one method for ${S.label}; top 30 counties by Consensus</div><div id="p_sp" class="plot tall"></div></div>`;
+
+  // the numbers behind the panel; the same rows feed the table, the graph and every download
+  function data() {
+    const cons = S.v("Consensus", mk, ci), mi = METHODS.indexOf(st.method), base = {notes:notesHtml.map(plainText), hiRow:mi};
+    if (st.mscope === "all") {
+      const rows = METHODS.map(m => [short(m), ...METRICS.map(x => S.v(m, x.k, ci))]);
+      return Object.assign(base, {title:"All metrics × all methods", head:["Method", ...METRICS.map(x => x.label)], keys:["method", ...METRICS.map(x => x.k)], rows, hiCol:1 + METRICS.findIndex(x => x.k === mk),
+        cell:(r, j) => j ? fmt(r[j], METRICS[j - 1].rate) : r[0]});
+    }
+    const rate = MET[mk].rate, [lo, hi] = S.range(mk, ci), pct = x => x == null || !cons ? null : 100 * x / cons;
+    const rows = METHODS.map(m => { const x = S.v(m, mk, ci); return [short(m), x, m === "Consensus" ? lo : null, m === "Consensus" ? hi : null, pct(x)] });
+    (S.cond ? [] : ihmeRows(n, ci, mk)).forEach(o => rows.push([o.label + " (comparison only)", o.v, o.lo, o.hi, pct(o.v)]));
+    return Object.assign(base, {title:`Estimate by method — ${MET[mk].label}`, head:["Method", MET[mk].label, "Low", "High", "% of Consensus"], keys:["method", mk, "low", "high", "pct_of_consensus"], rows, hiCol:1,
+      cell:(r, j) => j === 0 ? r[0] : j === 4 ? (r[4] == null ? "–" : r[4].toFixed(0) + "%") : fmt(r[j], rate)});
+  }
+  function draw() {
+    const d = data(), box = $("#mbody");
+    $("#mtitle").textContent = d.title;
+    $("#msub").textContent = `${S.label} · ${cname(ci)} · ${short(st.method)} highlighted` + (st.mscope === "one" && st.mview === "bar" && !S.cond ? " · orange line = range of the Consensus (lowest to highest adjusted method)" : "");
+    if (st.mview === "table") {
+      box.innerHTML = `<div class="scroll"><table class="t"><thead><tr>${d.head.map((h, j) => `<th style="${j === d.hiCol ? "background:var(--surface2)" : ""}">${h.replace(" per year", "").replace(" per 100,000", "/100k")}</th>`).join("")}</tr></thead><tbody>` +
+        d.rows.map((r, i) => `<tr style="${i === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.head.map((_, j) => `<td style="${j === d.hiCol ? "font-weight:700" : ""}">${j === 0 && i < METHODS.length ? `<span class="methodchip"><i style="background:${mcol(METHODS[i])}"></i>${r[0]}</span>` : d.cell(r, j)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`;
+    } else if (st.mscope === "one") {
+      box.innerHTML = `<div id="p_md" class="plot"></div><div style="margin-top:6px">${METHODS.map(m => `<span class="methodchip"><i style="background:${mcol(m)}"></i>${short(m)}</span>`).join("")}</div>`;
+      methodsDots("p_md", n, ci, S);
+    } else {
+      box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">${METRICS.map(x => `<div style="border:${x.k === mk ? "2px solid var(--accent)" : "1px solid var(--line)"};border-radius:8px;padding:6px"><div style="font-weight:600;font-size:15px">${x.label}</div><div id="p_mv_${x.k}" data-label="${x.label}" style="height:240px"></div></div>`).join("")}</div>`;
+      METRICS.forEach((x, j) => {
+        const rr = d.rows.map((r, i) => ({m:METHODS[i], v:r[j + 1]})).filter(o => o.v != null);
+        if (!rr.length) { $("#p_mv_" + x.k).innerHTML = `<p class="note">Not computable for this selection.</p>`; return }
+        plot("p_mv_" + x.k, [{type:"bar", orientation:"h", y:rr.map(o => short(o.m)), x:rr.map(o => o.v), text:rr.map(o => fmt(o.v, x.rate)), textposition:"auto", insidetextanchor:"start", cliponaxis:false,
+          marker:{color:rr.map(o => mcol(o.m)), opacity:rr.map(o => o.m === st.method ? 1 : 0.55)}, hovertemplate:"%{y}<br>%{x:,.1f}<extra></extra>"}],
+          {margin:{l:100, r:8, t:4, b:28}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)", tickfont:{size:12}}, xaxis:{tickfont:{size:11}}, showlegend:false});
+      });
+    }
+    setFormats("mv", st.mview === "table" ? "Table as image / document" : "Graph as image / document", st.mview === "bar" && st.mscope === "one" ? [["svg", "SVG"], ["webp", "WebP"]] : [], st.mview === "table" ? "xlsx" : "png");
+  }
+  wireSeg("sgscope", "mscope", draw); wireSeg("sgview", "mview", draw);
+  $("#mv_dl").onclick = () => exportView($("#mv_fmt").value, {
+    name:["methods", S.cond ? S.cond.code : NODES[n].name, cname(ci), st.mscope === "one" ? mk : "all_metrics"].join("_"), data:data(), sub:$("#msub").textContent, meta:methodMeta(S, ci),
+    images:st.mview === "bar" ? () => plotImgs([...$("#mbody").querySelectorAll(".js-plotly-plot")], g => g.dataset.label ? 560 : 1100, g => g.dataset.label ? 300 : 560) : null,
+    vector:(fm, name) => Plotly.downloadImage($("#p_md"), {format:fm, filename:name.replace(/\.[a-z]+$/, ""), width:1100, height:560})}, $("#mv_dl"));
+  draw();
+  if (!S.cond) ihmeCompare(el, n, ci);
+  const cons = S.vec("Consensus", mk); const ord = [...cons.keys()].filter(i => cons[i] != null).sort((a, b) => cons[b] - cons[a]).slice(0, 30);
+  if (!ord.length) { $("#p_sp").innerHTML = `<p class="note">No county values for ${S.label} and this metric${S.cond ? " (county values are held only for conditions with at least 10 consensus cases a year)" : ""}.</p>`; return }
+  plot("p_sp", METHODS.map(m => { const vv = S.vec(m, mk); return {type:"scatter", mode:"markers", name:short(m), x:ord.map(i => CN[i].name), y:ord.map(i => vv[i]),
+    marker:{color:mcol(m), size:m === st.method ? 11 : m === "Consensus" ? 10 : 8, symbol:m === "Consensus" ? "diamond" : "circle", opacity:m === st.method ? 1 : 0.7, line:{width:1.5, color:css("--surface")}}, hovertemplate:"%{x}<br>" + short(m) + ": %{y:,.1f}<extra></extra>"} }),
     {margin:{l:64, r:12, t:6, b:96}, xaxis:{tickangle:-45}, yaxis:{type:cmpLog() ? "log" : "linear"}});
 }
 const cmpLog = () => false;
@@ -411,7 +776,7 @@ function pickCond(code) {
   st.condSel = code || null; const r = D.cond.find(c => c.code === code);
   $("#condIn").value = condLabel(r);
   if (r && !units_has(r.unit)) { st.node = "ALL"; $("#causeIn").value = NODES.ALL.name }
-  if (r && st.tab !== "cond") st.tab = "home"; render();
+  if (r && !["cond", "methods", "map", "fc", "cause"].includes(st.tab)) st.tab = "home"; render();
 }
 function condDetail(code) {
   const r = D.cond.find(c => c.code === code); if (!r || !units_has(r.unit)) return;
@@ -623,7 +988,85 @@ function fcSeries(node, ci, f) {      // returns {hist:[...], est:[...], lo:[], 
   const pick = (S, k, nk) => ci < 0 ? S[nk] : S[k].map ? S[k][ci] : null;
   return {hist, est:pick(s, key[0], key[3]), lo:pick(s, key[1], key[4]), hi:pick(s, key[2], key[5]), other:pick(o, key[0], key[3])};
 }
+// Forecast for one ICD-11 condition (selected in the condition box). The cause model
+// above has no condition-level fit, so this follows the app's projection (R/18):
+// the 2022-2025 rate of the selected method is held constant and applied to the KNBS
+// projected population of each county. 95% interval: year-to-year variation of the
+// condition's national adjusted series (log rate, Student t, as R/22) plus chance
+// variation of small counts. No interval for DALYs.
+const FC_PRIOR = {};
+function fcPrior(k, ix, lvar) {          // median variance of all conditions averaging 10+ a year (computed once)
+  if (k in FC_PRIOR) return FC_PRIOR[k];
+  const vs = []; for (const t of Object.values((D.story && D.story.trend) || {})) { const h = t[k]; if (ix.reduce((a, j) => a + h[j], 0) / ix.length >= 10) vs.push(lvar(h)) }
+  vs.sort((a, b) => a - b); return FC_PRIOR[k] = vs.length ? vs[Math.floor(vs.length / 2)] : null;
+}
+function fcCond(r, M, f) {
+  const S = methodSource(st.node, r.code), mk = {c:"cases", d:"deaths", a:"dalys"}[f];
+  const y0 = MT.years[0], fy = MT.fyears, popY = (ck, y) => { const p = D.pop[ck]; return p ? p[y - y0] : null };
+  const cty = CN.map((c, i) => { const a = S.v(M, mk, i), p0 = D.avgpop[c.ck];
+    return {avg:a, proj:fy.map(y => a == null || !p0 || popY(c.ck, y) == null ? null : a * popY(c.ck, y) / p0)} });
+  const nAvg = S.v(M, mk, -1), haveC = cty.some(x => x.avg != null);
+  const NP = Object.values(D.avgpop).reduce((a, b) => a + b, 0), TP = y => CN.reduce((s, c) => s + (popY(c.ck, y) || 0), 0);
+  // national: sum of counties when county values exist (they add up to the national figure), else national rate x population
+  const nProj = fy.map((y, h) => haveC ? sum(cty.map(x => x.proj[h])) : nAvg == null ? null : nAvg * TP(y) / NP);
+  // yearly national series for the history: adjusted (median of M1, M2, M3, M1b) for cases and deaths
+  const t = D.story && D.story.trend[r.code], hist = t && f !== "a" ? t[f === "c" ? 2 : 3] : null;
+  // variance of the yearly log rate over the fit years (roll-out years left out, as in the cause model),
+  // pulled toward the typical variance of all conditions with 10+ a year (empirical Bayes, as R/22)
+  const ix = MT.years.map((y, j) => (MT.fit_years || MT.years).includes(y) ? j : -1).filter(j => j >= 0), n = ix.length;
+  const lvar = h => { const z = ix.map(j => Math.log(Math.max(h[j], 0.5) / TP(MT.years[j]))), mu = z.reduce((a, b) => a + b, 0) / n; return z.reduce((a, b) => a + (b - mu) ** 2, 0) / (n - 1) };
+  const s02 = fcPrior(f === "c" ? 2 : 3, ix, lvar), NU0 = 3;
+  const s2 = hist && n >= 2 && s02 != null ? (NU0 * s02 + (n - 1) * lvar(hist)) / (NU0 + n - 1) : null;
+  const TQ = {2:4.303, 3:3.182, 4:2.776, 5:2.571, 6:2.447, 7:2.365}[NU0 + n - 1] || 2.3;
+  const band = (v, mean) => { if (v == null || s2 == null || f === "a") return [null, null];
+    const k = Math.exp(TQ * Math.sqrt(s2 * (1 + 1 / n) + 1 / Math.max(mean || 0, 0.5))); return [v / k, v * k] };
+  return {S, mk, cty, nAvg, nProj, hist, haveC, band, fy};
+}
+function vFcCond(el) {
+  const r = D.cond.find(c => c.code === st.condSel), ci = st.county, M = st.method, f = st.fm;
+  const lab = {c:"Cases per year", d:"Deaths per year", a:"DALYs per year"}, short = m => m.replace(/_/g, " ");
+  const X = fcCond(r, M, f), fy = X.fy, last = fy.length - 1, ylast = MT.years[MT.years.length - 1];
+  const avg = ci < 0 ? X.nAvg : X.cty[ci].avg, proj = ci < 0 ? X.nProj : X.cty[ci].proj;
+  const iv = proj.map(v => X.band(v, avg)), noD = f === "a" && r.dw == null;
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><h3>Forecast, ${fy[0]}–${fy[last]}</h3>
+    <div class="sub">${condLabel(r)} · ${cname(ci)} · ${short(M)} — ${MT.window} rate held constant on the KNBS projected population</div></div>
+    <div class="seg" id="sg2">${[["c","Cases"],["d","Deaths"],["a","DALYs"]].map(a => `<button data-v="${a[0]}" class="${f === a[0] ? "on" : ""}">${a[1]}</button>`).join("")}</div></div>
+    <p class="note">A single ICD-11 condition has no covariate model, so the two covariate scenarios do not apply. Change the method in the Method box above, or <a href="#" id="fcClr">clear the condition</a> to see the cause forecast.</p></div>
+    ${avg == null || noD ? `<div class="card"><p>${noD ? "This condition has no disability weight, so DALYs cannot be projected." : `No ${short(M)} ${lab[f].toLowerCase()} for ${cname(ci)}. County values are held only for conditions with at least 10 consensus cases a year.`}</p></div>` :
+    `<div class="grid g2"><div class="card"><h3>${cname(ci)} trajectory</h3><div class="sub">${lab[f]}</div><div id="p_fc" class="plot"></div></div>
+    <div class="card"><h3>Projected ${lab[f].toLowerCase()}, ${fy[last]}</h3><div class="sub">${short(M)} by county${X.haveC ? "" : " (no county values for this condition)"}</div><svg class="map" id="fcmap" viewBox="0 0 ${MT.geoW} ${MT.geoH}"></svg><div id="fcleg" class="legend"></div></div></div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>How this forecast is made</h3><ol class="note" style="padding-left:18px;line-height:1.55">
+      <li>The ${short(M)} figure for ${MT.window} is turned into a rate per person for each county.</li>
+      <li>The rate is held constant and multiplied by the KNBS projected population for ${fy.join(" and ")}. Only population growth changes the figure: the data cover only ${MT.years.length} years, too few to estimate a trend for one condition.</li>
+      <li>The national figure is the sum of the counties.</li>
+      <li>${f === "a" ? "No interval for DALYs." : "The 95% interval comes from how much the condition's national adjusted count varied from year to year in " + (MT.fit_years || MT.years).join(", ") + " (roll-out years left out), pulled toward the typical variation of all conditions, plus chance variation of small counts. It assumes that level continues and does not cover errors in the data or method."}</li>
+      <li>The ${MT.window} line on the chart is the yearly adjusted national count (median of M1, M2, M3 and M1b), shown for Kenya only. A county has only its ${MT.window} average.</li></ol></div>
+    <div class="card"><h3>County forecast table</h3><div class="sub">${short(M)} · ${MT.window} average and projection with 95% interval</div><div class="scroll"><table class="t" id="ftab"></table></div></div></div>`}`;
+  $("#sg2").onclick = e => { const b = e.target.closest("button"); if (b) { st.fm = b.dataset.v; render() } };
+  $("#fcClr").onclick = e => { e.preventDefault(); pickCond("") };
+  if (avg == null || noD) return;
+  const navy = css("--navy"), or = css("--orange"), tr = [];
+  if (iv[0][0] != null) tr.push({type:"scatter", mode:"lines", x:fy.concat([...fy].reverse()), y:iv.map(b => b[1]).concat(iv.map(b => b[0]).reverse()), fill:"toself", fillcolor:"rgba(254,117,1,.16)", line:{width:0}, name:"95% interval", hoverinfo:"skip"});
+  if (ci < 0 && X.hist) tr.push({type:"scatter", mode:"lines+markers", x:MT.years, y:X.hist, name:`Adjusted national count (${MT.window})`, line:{color:css("--muted"), width:1.5, dash:"dot"}, marker:{size:6, color:css("--muted")}});
+  tr.push({type:"scatter", mode:"lines", x:MT.years, y:MT.years.map(() => avg), name:`${short(M)}, ${MT.window} average`, line:{color:navy, width:2.5}});
+  tr.push({type:"scatter", mode:"lines+markers", x:[ylast].concat(fy), y:[avg].concat(proj), name:"Forecast", line:{color:or, width:2.5}, marker:{size:7, color:or}});
+  plot("p_fc", tr, {xaxis:{dtick:1, gridcolor:css("--line")}, yaxis:{rangemode:"tozero", gridcolor:css("--line")}, legend:{orientation:"h", y:-0.18}});
+  // map of the last projected year
+  const V = X.cty.map(x => x.proj[last]), ok = V.filter(v => v != null), mx = ok.length ? Math.max(...ok) : 0;
+  $("#fcmap").innerHTML = CN.map((c, i) => `<path data-i="${i}" class="${i === ci ? "sel" : ""}" d="${c.d}" fill="${V[i] == null || !mx ? css("--surface2") : seqColor(Math.sqrt(V[i] / mx))}"></path>`).join("");
+  $("#fcmap").onmousemove = e => { const p = e.target.closest("path"); if (!p) return hideTip(); const i = +p.dataset.i;
+    showTip(e, `<b>${CN[i].name}</b><br>${MT.window} average: ${fmt(X.cty[i].avg)}<br>${fy[last]}: ${fmt(V[i])}`) };
+  $("#fcmap").onmouseleave = hideTip; $("#fcmap").onclick = e => { const p = e.target.closest("path"); if (p) setCounty(+p.dataset.i) };
+  $("#fcleg").innerHTML = mx ? `<span>0</span><div class="bar" style="background:linear-gradient(90deg,${seqColor(0)},${seqColor(1)})"></div><span>${fmt(mx)}</span>` : "";
+  // table: Kenya first, then counties
+  const rows = [[-1, X.nAvg, X.nProj]].concat(X.cty.map((x, i) => [i, x.avg, x.proj]));
+  $("#ftab").innerHTML = `<thead><tr><th>County</th><th>${MT.window} avg</th>${fy.map(y => `<th>${y}</th>`).join("")}<th>95% interval ${fy[last]}</th><th>Change</th></tr></thead><tbody>` +
+    rows.map(([i, a, p]) => { const b = X.band(p[last], a), ch = a > 0 && p[last] != null ? (p[last] / a - 1) * 100 : null;
+      return `<tr class="tr-row${i === ci ? " on" : ""}" data-i="${i}"><td>${i < 0 ? "<b>Kenya</b>" : CN[i].name}</td><td>${fmt(a)}</td>${p.map(v => `<td>${fmt(v)}</td>`).join("")}<td>${b[0] == null ? "–" : fmt(b[0]) + " – " + fmt(b[1])}</td><td>${ch == null ? "–" : (ch > 0 ? "+" : "") + ch.toFixed(1) + "%"}</td></tr>` }).join("") + "</tbody>";
+  $("#ftab").onclick = e => { const r_ = e.target.closest("tr[data-i]"); if (r_) setCounty(+r_.dataset.i) }; sortable($("#ftab"));
+}
 function vFc(el) {
+  if (st.condSel && D.cond.some(c => c.code === st.condSel)) return vFcCond(el);
   const n = st.node, ci = st.county, f = st.fm, F = D.fc[n];
   const lab = {c:"Cases per year", d:"Deaths per year", a:"DALYs per year"};
   const O = D.official, num = v => v == null ? "" : Math.round(v).toLocaleString();
@@ -737,8 +1180,43 @@ function methodInfo() {
     {k:"Triangulated", name:"Triangulated", tag:"Consensus checked against other sources",
      what:"Keeps the Consensus estimate where it is higher, and raises it where another source is higher. Where a programme register or a national figure holds the count itself, the figure follows it exactly. It is not one of the eight estimation methods.",
      how:"Cases by condition and county: raised to SHA claims patients where higher (8 months, not scaled up; county of the treating facility; each patient counted once per condition). Then by condition nationally: utilisation unique patients (12 months). One utilisation figure judged implausible (prostate cancer) is left out (config/triangulation_exclusions.csv). Programme aggregates (malaria, asthma, diabetes, hypertension, epilepsy) set county cases. Dialysis, surgery claims, stroke, cancer, abortion, mental health, under-five pneumonia, gastroenteritis and dengue, and other KHIS reports (config/floor_sources.csv) raise county cases where higher. TB cases by county are set equal to programme notifications (the TIBU register where there is one, for example Kirinyaga; otherwise the KHIS aggregate), up or down. HIV cases are people living with HIV: the national figure (config/triangulation_anchors.csv) is set and shared to counties by the HIV programme register; the national figure for new infections a year is shown for reference. Deaths by cause group: cause shares of registered deaths applied to the official expected deaths (KNBS Statistical Abstract 2026). No county has fewer deaths than were registered there. National case increases are shared to counties in proportion to the figures at that step; added deaths go to counties that fall short of their share of expected deaths. Claims have no deaths.",
-     care:"Apart from programme counts and the HIV national figure, which are set, it can only go up, so errors or double counting in any source pass straight into the figure, and it does not lower implausibly high estimates. HIV cases are a count of people living with HIV, while other causes count cases in the period. The sources cover different periods and count different things. Completeness adjustment assumes unregistered deaths have the same causes as registered ones. Its age and sex split (Shiny app) follows where claims exceed Consensus. Claims cover April to November 2025, so it should not be read as a trend. The forecast tab here uses health records only; the app also projects the Triangulated figure to 2035."}
+     care:"Apart from programme counts and the HIV national figure, which are set, it can only go up, so errors or double counting in any source pass straight into the figure, and it does not lower implausibly high estimates. HIV cases are a count of people living with HIV, while other causes count cases in the period. The sources cover different periods and count different things. Completeness adjustment assumes unregistered deaths have the same causes as registered ones. Its age and sex split (Shiny app) follows where claims exceed Consensus. Claims cover April to November 2025, so it should not be read as a trend. The forecast tab here uses health records only; the app also projects the Triangulated figure two years ahead."}
   ];
+}
+/* formulas behind each method, written as the pipeline computes them (R/10_auto_update_bod.R, R/14, R/18, R/22) */
+function formulaBlock() {
+  const F = (name, f, note) => `<tr><td><b>${name}</b></td><td class="fx">${f}</td><td>${note}</td></tr>`;
+  return `<h4>Formulas</h4>
+  <p>Notation: <i>n</i> = tracker records of a condition in one county <i>k</i>, KEPH level <i>l</i>, year <i>y</i>, age group and sex (morbidity records give cases, mortality records give deaths); <i>Y</i> = number of years in the window (${MT.window}, <i>Y</i> = ${MT.years.length}); <i>P</i> = KNBS projected population; <i>P̄<sub>k</sub></i> = its average over the window.</p>
+  <div style="overflow-x:auto"><table class="t fxt"><thead><tr><th>Method</th><th>Formula</th><th>Terms</th></tr></thead><tbody>
+  ${F("Weight rule (M1–M5)", "w* = min(w, 1) if w &gt; 0, otherwise w* = 1", "A missing, zero or negative weight leaves the count unchanged; a weight above 1 is capped at 1, so no method lowers a recorded count.")}
+  ${F("Annual count", "C<sub>k</sub> = (1/Y) Σ<sub>y</sub> Σ<sub>cells</sub> round(n ⁄ w*)", "Every method below changes only <i>w</i>. National = Σ<sub>k</sub> C<sub>k</sub>.")}
+  ${F("Unadjusted", "w = 1 &nbsp;⇒&nbsp; C<sub>k</sub> = (1/Y) Σ n", "Records exactly as recorded.")}
+  ${F("M1 Facility", "w = w<sub>fac</sub>(k, l)", "Facility reporting weight for the county and KEPH level (facility weights file).")}
+  ${F("M2 Catchment", "w = w<sub>cat</sub>(k, l) = P<sub>reported</sub>(k, l) ⁄ P<sub>catchment</sub>(k, l)", "Population in the catchment of reporting facilities ÷ estimated catchment population of all facilities at that level.")}
+  ${F("M3 BedCapacity", "w = w<sub>bed</sub>(k)", "One bed-capacity weight per county.")}
+  ${F("M1b Level 4–6", "w = w<sub>L4–6</sub>(k)", "One weight per county from Level 4–6 reporting.")}
+  ${F("M5 MOH 718", "w = r<sub>718</sub>(k, y) ⁄ 100", "County MOH 718 reporting rate (%) for that year; the national rate is used where the county rate is 0 or missing. Not part of Consensus.")}
+  ${F("Bayesian (BYM2)", "y<sub>k,y,a</sub> ~ NegBin(μ<sub>k,y,a</sub>, φ)<br>log μ<sub>k,y,a</sub> = log P<sub>k,y,a</sub> + β<sub>0</sub> + α<sub>a</sub> + γ<sub>y</sub> + b<sub>k</sub><br>b<sub>k</sub> = σ(√(1−ρ) v<sub>k</sub> + √ρ u<sub>k</sub>)<br>C<sub>k</sub> = (1/Y) Σ<sub>y,a</sub> μ<sub>k,y,a</sub>, mean of 500 draws; 95% CrI = 2.5th–97.5th percentiles",
+     "y = round(Σ 1 ⁄ w*<sub>fac</sub>), the M1-weighted count, in six age bands <i>a</i>; α = age effect, γ = year effect, b = county effect (u spatial ICAR, v unstructured); PC priors: P(σ &gt; 0.76) = 0.01, P(ρ &lt; 0.5) = 0.5; vague N(0, 10⁴) fixed effects. A fit is rejected if its 97.5th percentile exceeds 50 × the observed weighted count.")}
+  ${F("Consensus", "C<sup>cons</sup><sub>k</sub> = median{ C<sup>M1</sup>, C<sup>M2</sup>, C<sup>M3</sup>, C<sup>M1b</sup>, C<sup>Bayes</sup> }", "Per condition, county and measure; Bayesian only where fitted. M5 and Unadjusted are left out.")}
+  ${F("Triangulated", "C<sup>tri</sup><sub>k</sub> = max( C<sup>cons</sup><sub>k</sub>, claims<sub>k</sub> ), then national max with utilisation and programme counts, shared back by county",
+     "Claims: SHA patients (8 months, not scaled). Programme counts replace the figure where a register holds the count (e.g. TB). Deaths: never fewer than registered deaths.")}
+  ${F("HIV (Triangulated)", "PLHIV<sub>k</sub> = N × ART<sub>k</sub> ⁄ Σ<sub>j</sub> ART<sub>j</sub>", "N = national people living with HIV (config/triangulation_anchors.csv); ART<sub>k</sub> = people currently on ART, KHIS MOH 731, monthly average of the latest year.")}
+  </tbody></table></div>
+  <h4>Measures</h4>
+  <div style="overflow-x:auto"><table class="t fxt"><thead><tr><th>Measure</th><th>Formula</th><th>Terms</th></tr></thead><tbody>
+  ${F("YLL", "YLL = Σ D<sub>k,s,a</sub> × LE(k, s, a, y)", "Deaths × remaining life expectancy for the county, sex, age and year (CEMA table; national value where missing).")}
+  ${F("YLD", "YLD = C × DW", "Cases × disability weight of the condition; empty where no weight exists.")}
+  ${F("DALYs", "DALY = YLL + YLD", "Partial where disability weights are missing.")}
+  ${F("Rates", "rate = value ⁄ P̄<sub>k</sub> × 100,000", "Prevalence (cases), mortality (deaths) and DALY rate per 100,000.")}
+  </tbody></table></div>
+  <h4>Forecast</h4>
+  <div style="overflow-x:auto"><table class="t fxt"><thead><tr><th>Forecast</th><th>Formula</th><th>Terms</th></tr></thead><tbody>
+  ${F("Cause (dashboard)", "C<sub>k,t</sub> ~ NegBin(μ<sub>k,t</sub>)<br>log μ<sub>k,t</sub> = log P<sub>k,t</sub> + β<sub>0</sub> + β·X<sub>k,t</sub> + τ·t + u<sub>k</sub>", "X = 4+ ANC, facility delivery, years of education, access difficulties (standardised); u<sub>k</sub> = county random effect (glmmTMB, NB2); t = year centred on the fit years " + (MT.fit_years || MT.years).join(", ") + "; τ bounded to ±0.15 a year and damped by 0.85 each year beyond " + MT.years[MT.years.length - 1] + "; draws from the coefficient covariance give the 95% interval.")}
+  ${F("Condition and app", "C<sub>k,t</sub> = C̄<sub>k</sub> × P<sub>k,t</sub> ⁄ P̄<sub>k</sub>", "The " + MT.window + " rate held constant on the projected population (by age and sex in the app); " + MT.fyears.length + " years ahead.")}
+  ${F("95% interval", "C ⁄ f &nbsp;to&nbsp; C × f,&nbsp; f = exp( t<sub>ν₀+n−1</sub> √( s²(1 + 1⁄n) + 1⁄C̄ ) )<br>s² = (ν₀ s₀² + (n−1) v) ⁄ (ν₀ + n − 1),&nbsp; ν₀ = 3", "v = variance of the yearly log rate over n years; s₀² = median variance of all series (10+ a year); t = Student t 97.5th percentile; 1⁄C̄ = chance variation of small counts.")}
+  </tbody></table></div>`;
 }
 function methodCards() {
   return `<div class="mcards">${methodInfo().map((m, i) => {
@@ -937,8 +1415,8 @@ function vAbout(el) {
   const stat = (v, l) => `<div class="st"><b>${v}</b><span>${l}</span></div>`;
   const go = (tab, n, t, d) => `<button class="way" data-go="${tab}"><i>${n}</i><span><b>${t}</b>${d}</span><em>→</em></button>`;
   el.innerHTML = `<div class="ov">
-    <div class="ovh"><h2>Kenya Burden of Diseases<br>Estimation Tool</h2><p>County-level estimates of illness, death and years of healthy life lost, compared across eight estimation methods, with patient movement between counties and a five-year forecast.</p></div>
-    <div class="stats">${stat(MT.n_conditions.toLocaleString(), "ICD-11 conditions")}${stat((MT.n_records / 1e6).toFixed(2) + "M", "tracker records, " + MT.window)}${stat(NC, "counties")}${stat(8, "estimation methods")}${stat(D.profile ? D.profile.years.length * 12 : 48, "months of data")}${stat("2030", "forecast horizon")}</div>
+    <div class="ovh"><h2>Kenya Burden of Diseases<br>Estimation Tool</h2><p>County-level estimates of illness, death and years of healthy life lost, compared across eight estimation methods, with patient movement between counties and a ${MT.fyears.length}-year forecast.</p></div>
+    <div class="stats">${stat(MT.n_conditions.toLocaleString(), "ICD-11 conditions")}${stat((MT.n_records / 1e6).toFixed(2) + "M", "tracker records, " + MT.window)}${stat(NC, "counties")}${stat(8, "estimation methods")}${stat(D.profile ? D.profile.years.length * 12 : 48, "months of data")}${stat(MT.fyears[MT.fyears.length - 1], "forecast horizon")}</div>
     ${D.profile ? `<div class="card" style="margin-top:14px"><h3>County health profiles</h3><div class="sub">Population, mortality, morbidity and life expectancy by age and sex. The map moves from county to county. Pick a county, click the map or swipe sideways. All tracker-recorded conditions are included.</div>
       <div class="pfbar"><button class="btn" id="pfprev" aria-label="Previous county">◀</button><select id="pfcounty" aria-label="County shown"></select><button class="btn" id="pfnext" aria-label="Next county">▶</button><button class="btn" id="pfplay"></button></div>
       <svg id="pfsvg" viewBox="-540 -522 1080 1032" role="img" aria-label="Animated county health profile"></svg>
@@ -949,11 +1427,11 @@ function vAbout(el) {
       ${podium("Counties by mortality rate", "Deaths per 100,000 people, all conditions.", "Ranked among " + NC + " counties.", cty("mort"))}${podium("Counties by case rate", "Cases per 100,000 people, all conditions.", "Ranked among " + NC + " counties.", cty("prev"))}</div>
     <h3 class="ovs">Find your way around</h3><div class="ways">
       ${go("home", 1, "Patient flow and hierarchy", "Choose a cause in the hierarchy and see where its patients live and where they are treated.")}
-      ${go("cause", 2, "Cause summary", "One cause at a time: its sub-causes, leading counties and the eight methods.")}
+      ${go("cause", 2, "Cause summary", "One cause or condition at a time: its breakdown, counties and the methods, with downloads.")}
       ${go("map", 3, "Map and counties", "Any measure across the 47 counties.")}
       ${go("methods", 4, "Methods compared", "How far the methods agree for the selected cause.")}
       ${go("cond", 5, "Conditions", "Every ICD-11 condition with all measures under all methods.")}
-      ${go("fc", 6, "Forecast to 2035", "Projections from health records using survey covariates.")}
+      ${go("fc", 6, "Forecast to " + MT.fyears[MT.fyears.length - 1], MT.fyears.length + "-year projections from health records using survey covariates.")}
       ${go("tri", 7, "Triangulation", "Estimates set beside claims, programme and registered-death data.")}
       ${go("doc", 8, "Methods and data", "The eight estimation methods, measures, forecast model, sources and limitations.")}</div>
     <div class="ovf">Built by the Centre for Epidemiological Modelling and Analysis (CEMA), University of Nairobi.<br>KHIS Tracker morbidity and mortality records, ${MT.window}; MOH 718 reporting rates; facility register and weights; KNBS population projections; 2019 census; CEMA life tables. Updated ${MT.updated}. See <a href="#" data-go="doc">Methods and data</a> for how the data were prepared.</div></div>`;
@@ -967,10 +1445,11 @@ function vAbout(el) {
 function vDoc(el) {
   el.innerHTML = `<div class="card doc"><h3>How the estimates are made</h3>
   <h4>Eight methods</h4>${methodCards()}
+  ${formulaBlock()}
   <h4>Metrics</h4><p>Cases, deaths, YLL (deaths × county-sex-age life expectancy), YLD (cases × disability weight), DALYs = YLL + YLD, plus prevalence, mortality and DALY rate per 100,000. YLD and DALYs are partial where a disability weight is not available: the “DW coverage” warning shows what share of cases is covered.</p>
   <h4>Kenya Burden of Diseases hierarchy</h4><p>Each ICD-11 condition maps to the most specific cause by longest code prefix (config/gbd2023_causes.csv), then rolls up through every level. The mapping is an editable draft; the audit file Outputs/gbd2023_icd11_mapping_audit.csv lists every condition and its cause. Drop the official IHME hierarchy in config/gbd2023_cause_hierarchy_official.csv to use IHME's list. Unmapped conditions: ${(MT.unmapped_share * 100).toFixed(2)}%.</p>
-  <h4>Forecast</h4><p>For each cause a negative-binomial mixed model (county random effect, log-population offset, linear trend) is fitted to the county-year consensus counts and projected to 2035. Covariates: 4+ ANC and facility delivery (KDHS 2022 and mini-KDHS 2025-26, interpolated and then frozen or damped-trend), years of education and access difficulties (KDHS 2022). The time trend is fitted on years with normal tracker volume (${MT.fit_years.join(', ')}; roll-out years are excluded), damped over the horizon, and bounded; a cause whose model gives an implausible national level (outside 0.33–3× the window mean) falls back to a flat projection and is labelled so. Deaths and YLL per death are held at each county's window ratios. Intervals include parameter and drift uncertainty, not shocks such as epidemics or policy changes. Parents are sums of their children's draws.</p>
-  <h4>Data sources integrated</h4><ul><li>KHIS Tracker morbidity and mortality line-list; MOH 718 reporting rates; facility register (KMHFL) and weights</li><li>KNBS county population projections (all rates and the forecast); CEMA life-expectancy tables; disability weights</li><li>SHA claims (parquet), aggregated service utilisation</li><li>TB KHIS aggregate (notified cases), HIV programme EMR extract</li><li>IHME estimates for selected causes, shown beside the methods for comparison only (not used in any estimate). Disability weights are used to estimate YLD and DALYs</li><li>KNBS / CRVS registered deaths by cause and county registration completeness</li><li>KDHS 2022 and mini-KDHS 2025-26 county indicators</li></ul>
+  <h4>Forecast</h4><p>For each cause a negative-binomial mixed model (county random effect, log-population offset, linear trend) is fitted to the county-year consensus counts and projected ${MT.fyears.length} years ahead, to ${MT.fyears[MT.fyears.length - 1]}. The horizon is kept short because the data cover only a few years. Covariates: 4+ ANC and facility delivery (KDHS 2022 and mini-KDHS 2025-26, interpolated and then frozen or damped-trend), years of education and access difficulties (KDHS 2022). The time trend is fitted on years with normal tracker volume (${MT.fit_years.join(', ')}; roll-out years are excluded), damped over the horizon, and bounded; a cause whose model gives an implausible national level (outside 0.33–3× the window mean) falls back to a flat projection and is labelled so. Deaths and YLL per death are held at each county's window ratios. Intervals include parameter and drift uncertainty, not shocks such as epidemics or policy changes. Parents are sums of their children's draws.</p>
+  <h4>Data sources integrated</h4><ul><li>KHIS Tracker morbidity and mortality line-list; MOH 718 reporting rates; facility register (KMHFL) and weights</li><li>KNBS county population projections (all rates and the forecast); CEMA life-expectancy tables; disability weights</li><li>SHA claims (parquet), aggregated service utilisation</li><li>TB KHIS aggregate (notified cases), KHIS MOH 731 people currently on ART (shares the national HIV figure across counties)</li><li>IHME estimates for selected causes, shown beside the methods for comparison only (not used in any estimate). Disability weights are used to estimate YLD and DALYs</li><li>KNBS / CRVS registered deaths by cause and county registration completeness</li><li>KDHS 2022 and mini-KDHS 2025-26 county indicators</li></ul>
   <h4>Caveats</h4><p>The tracker covers facility-recorded events, so outpatient-managed and community conditions are under-represented; claims and utilisation are lower bounds. Counties with few records are noisy. Treat DALYs for causes without disability weights as incomplete.</p></div>`;
 }
 
@@ -991,7 +1470,7 @@ function downloadView() {
 function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === st.tab));
   $("#method").value = st.method; $("#metric").value = st.metric; $("#county").value = st.county;
-  pfStop(); crumb(); hideTip(); $("#crumb").style.display = st.tab === "overview" ? "none" : "";
+  pfStop(); crumb(); syncHier(); hideTip(); $("#crumb").style.display = st.tab === "overview" ? "none" : "";
   const el = $("#view"); ({home:vFlowHier, overview:vAbout, cause:vCause, map:vMap, methods:vMethods, cond:vCond, fc:vFc, tri:vTri, doc:vDoc}[st.tab])(el);
 }
 initControls();

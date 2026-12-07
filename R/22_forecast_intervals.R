@@ -1,5 +1,5 @@
 # =============================================================================
-# R/22_forecast_intervals.R - 95% credible intervals for the forecast to 2035
+# R/22_forecast_intervals.R - 95% credible intervals for the forecast years
 # -----------------------------------------------------------------------------
 # For each series (cause x method x place), the yearly log rates 2022-2025 are
 #   z_t = level + e_t,  e_t ~ N(0, s2)

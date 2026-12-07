@@ -2,8 +2,10 @@
 # Kenya Burden of Diseases - Shiny app
 #   From the project folder:  shiny::runApp("shiny_app", launch.browser = TRUE)
 # Needs the files written by run_bod.R (dashboard/ and Outputs/).
+# Every file the app reads is listed and loaded in loader.R (lazy, cached).
 #   Dashboard    : the full interactive dashboard
 #   Explorer     : by county, year, age, sex and condition as map, table, charts or trends
+#   Forecast     : 2022-2025 estimates plus a two-year projection by county and cause (forecast.R)
 #   Data tables  : every condition x method x all metrics, national and county, plus the
 #                  detailed table (county x year x age group x sex x condition)
 #   Update data  : add a new tracker extract and rebuild (this computer only)
@@ -12,51 +14,23 @@ library(shiny)
 library(bslib)
 library(data.table)
 
-find_root <- function() {
-  for (d in c(".", "..")) if (file.exists(file.path(d, "dashboard", "index.html"))) return(normalizePath(d))
-  stop("dashboard/index.html not found. Run source(\"run_bod.R\") in the project folder first.")
-}
-ROOT <- find_root()
-P <- function(...) file.path(ROOT, ...)
-addResourcePath("bod", P("dashboard"))
+# all data access goes through loader.R (paths, lazy loading, cache)
+APP_DIR <- if (file.exists("loader.R")) "." else "shiny_app"
+source(file.path(APP_DIR, "loader.R"), local = TRUE)
+addResourcePath("bod", dirname(FILES$dashboard))
 options(shiny.maxRequestSize = 1024^3)
 
-METHOD_LEVELS <- c("Consensus", "Triangulated", "Unadjusted", "M1_Facility", "M2_Catchment", "M3_BedCapacity",
-                   "M1b_Level4_6", "M5_MOH718", "Bayesian")
-NAT_FILE <- P("Outputs", "bod_condition_national_all_metrics.csv")
-CTY_FILE <- P("Outputs", "bod_condition_county_all_metrics.parquet")
-DET_FILE <- P("Outputs", "bod_detail_county_year_age_sex.parquet")
-BAY_FILE <- P("Outputs", "bod_detail_bayes_county_year_ageband.parquet")
-BAY_AGES <- c("0-4", "5-14", "15-29", "30-44", "45-59", "60+")
-AGES <- c("0 - 1", "1-4", "5-9", "10-14", "15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49",
-          "50-54", "55-59", "60-64", "65-69", "70-74", "75-79", "80+", "Unknown")
-# filtered on disk, so the whole table is never loaded
-detail_query <- function(method, county = "All", year = "All", age = "All", sex = "All") {
-  q <- dplyr::filter(arrow::open_dataset(if (method == "Bayesian") BAY_FILE else DET_FILE), .data$method == !!method)
-  if (county != "All") q <- dplyr::filter(q, .data$county == !!county)
-  if (year != "All") q <- dplyr::filter(q, .data$year == !!as.integer(year))
-  if (age != "All") q <- dplyr::filter(q, .data$age_group == !!age)
-  if (sex != "All") q <- dplyr::filter(q, .data$sex == !!sex)
-  as.data.table(dplyr::collect(q))
-}
-
-# tables are re-read only when the file on disk changes
-cache <- new.env()
-read_cached <- function(path, reader) {
-  if (!file.exists(path)) return(NULL)
-  stamp <- paste(file.size(path), as.numeric(file.mtime(path)))
-  if (!identical(cache[[path]]$stamp, stamp)) cache[[path]] <- list(stamp = stamp, data = as.data.table(reader(path)))
-  cache[[path]]$data
-}
-nat_table <- function() read_cached(NAT_FILE, fread)
-cty_table <- function() read_cached(CTY_FILE, arrow::read_parquet)
+# filter choices come from the data (load_choices() in loader.R); CH0 fills the page
+# when it first opens, and the server refreshes every choice after each rebuild
+CH0 <- load_choices()
 
 # updating is offered only for a local session in a full project folder (never on a hosted server)
 is_local <- function(session) {
-  isTRUE(isolate(session$clientData$url_hostname) %in% c("127.0.0.1", "localhost")) && file.exists(P("run_bod.R"))
+  isTRUE(isolate(session$clientData$url_hostname) %in% c("127.0.0.1", "localhost")) && has_file("run_bod")
 }
 
-source(if (file.exists("explorer.R")) "explorer.R" else file.path(ROOT, "shiny_app", "explorer.R"), local = TRUE)
+source(file.path(APP_DIR, "explorer.R"), local = TRUE)
+source(file.path(APP_DIR, "forecast.R"), local = TRUE)
 
 # text sizes follow the KNBS KDHS portal: 17px text, 15px smallest, 19px menu, 22px title
 TEXT_CSS <- "
@@ -69,7 +43,6 @@ TEXT_CSS <- "
   .leaflet-container, .leaflet-tooltip { font-size: 15px; }
 "
 
-source(if (file.exists("forecast.R")) "forecast.R" else file.path(ROOT, "shiny_app", "forecast.R"), local = TRUE)
 ui <- page_navbar(
   title = "Kenya Burden of Diseases",
   theme = bs_theme(version = 5, primary = "#084887", secondary = "#27aae1", warning = "#fe7501", "font-size-base" = "1.0625rem"),
@@ -78,16 +51,16 @@ ui <- page_navbar(
   fillable = c("Dashboard", "Distribution explorer"),
   nav_panel("Dashboard", uiOutput("dash", fill = TRUE)),
   nav_panel("Distribution explorer", explorer_ui()),
-  nav_panel("Forecast to 2035", forecast_ui()),
+  nav_panel("Forecast", forecast_ui()),
   nav_panel("Data tables",
     layout_sidebar(
       sidebar = sidebar(
         radioButtons("level", "Level", c("National" = "nat", "County" = "cty", "County, year, age and sex" = "det")),
-        selectInput("method", "Method", METHOD_LEVELS, "Triangulated"),
+        selectInput("method", "Method", CH0$methods, pick(CH0$methods, "Consensus")),
         conditionalPanel("input.level == 'cty'", selectInput("county", "County", "All counties")),
         conditionalPanel("input.level == 'det'",
-          selectInput("dcounty", "County", "All"), selectInput("dyear", "Year", "All"),
-          selectInput("dage", "Age group", c("All", AGES)), selectInput("dsex", "Sex", c("All", "female", "male", "intersex", "Unknown")),
+          selectInput("dcounty", "County", c("All", CH0$counties)), selectInput("dyear", "Year", c("All", CH0$years)),
+          selectInput("dage", "Age group", c("All", CH0$ages)), selectInput("dsex", "Sex", c("All", CH0$sexes)),
           checkboxInput("suppress", "Hide rows based on fewer than 5 records", TRUE),
           helpText("Single-year values. Bayesian appears here after the models are refitted: six age bands, sex shown as Both, 95% intervals in the _lo and _hi columns, fitted conditions only. Triangulated includes SHA claims; the claims it adds are the same in every year. Consensus is the median of M1, M2, M3 and M1b in each row, so it does not add up to the national and county Consensus tables. Confidential: hiding small rows does not by itself make a table safe to share.")),
         textInput("find", "Condition, ICD-11 code or cause"),
@@ -98,37 +71,41 @@ ui <- page_navbar(
 )
 
 server <- function(input, output, session) {
-  forecast_server(input, output, session, P("Outputs", "bod_trend_2022_2035.parquet"))
-  version <- reactiveVal(as.numeric(file.mtime(P("dashboard", "index.html"))))
+  version <- reactiveVal(dashboard_version())
 
   explorer_server(input, output, session, version)
+  forecast_server(input, output, session)
 
   output$dash <- renderUI(tags$iframe(src = sprintf("bod/index.html?v=%.0f", version()),
     title = "Burden of disease dashboard", style = "width:100%;height:calc(100vh - 90px);border:0"))
 
   observe({
     version()
-    d <- cty_table()
+    d <- load_county()
     if (!is.null(d)) updateSelectInput(session, "county", choices = c("All counties", sort(unique(d$ck))))
   })
 
+  choices <- reactive({ version(); load_choices() })
+  keep <- function(id, ch, default = ch[1]) if (isTRUE(isolate(input[[id]]) %in% ch)) isolate(input[[id]]) else default
+
   observe({
-    version()
-    if (!file.exists(DET_FILE)) return()
-    k <- dplyr::collect(dplyr::distinct(dplyr::select(arrow::open_dataset(DET_FILE), county, year)))
-    updateSelectInput(session, "dcounty", choices = c("All", sort(unique(k$county))))
-    updateSelectInput(session, "dyear", choices = c("All", sort(unique(k$year))))
+    ch <- choices()
+    updateSelectInput(session, "dcounty", choices = c("All", ch$counties), selected = keep("dcounty", c("All", ch$counties)))
+    updateSelectInput(session, "dyear", choices = c("All", ch$years), selected = keep("dyear", c("All", ch$years)))
   })
-  # Bayesian is listed in the detailed table once a refit has saved its year and age results
-  observeEvent(list(input$level, version()), {
-    ch <- if (input$level == "det" && !file.exists(BAY_FILE)) setdiff(METHOD_LEVELS, "Bayesian") else METHOD_LEVELS
-    updateSelectInput(session, "method", choices = ch, selected = if (isTRUE(input$method %in% ch)) input$method else "Triangulated")
+  # national and county tables list their own methods; the detailed table lists the
+  # methods it holds (Bayesian once a refit has saved its year and age results)
+  observeEvent(list(input$level, choices()), {
+    ch <- if (input$level == "det") choices()$detail_methods else choices()$methods
+    updateSelectInput(session, "method", choices = ch, selected = keep("method", ch, pick(ch, "Consensus")))
   })
-  # Bayesian has six age bands and no sex split
-  observeEvent(list(input$method, input$level), {
-    b <- identical(input$method, "Bayesian")
-    updateSelectInput(session, "dage", choices = c("All", if (b) BAY_AGES else AGES))
-    updateSelectInput(session, "dsex", choices = if (b) c("All") else c("All", "female", "male", "intersex", "Unknown"))
+  # age groups and sexes follow the chosen method (Bayesian: its own age bands, no sex split)
+  observeEvent(list(input$method, input$level, choices()), {
+    b <- identical(input$method, "Bayesian"); ch <- choices()
+    ages <- c("All", if (b) ch$bayes_ages else ch$ages)
+    sexes <- c("All", if (!b) ch$sexes)
+    updateSelectInput(session, "dage", choices = ages, selected = keep("dage", ages))
+    updateSelectInput(session, "dsex", choices = sexes, selected = keep("dsex", sexes))
   }, ignoreInit = TRUE)
 
   # column heading shown in the table and in downloads
@@ -142,13 +119,13 @@ server <- function(input, output, session) {
   filtered <- reactive({
     version()
     if (input$level == "det") {
-      validate(need(file.exists(if (input$method == "Bayesian") BAY_FILE else DET_FILE), "Detailed table not found. Run the update first."))
-      if (input$method == "Bayesian") validate(need(input$dage %in% c("All", BAY_AGES) && input$dsex == "All", "Updating filters..."))
+      validate(need(has_file(if (input$method == "Bayesian") "detail_bayes" else "detail"), "Detailed table not found. Run the update first."))
+      if (input$method == "Bayesian") validate(need(input$dage %in% c("All", choices()$bayes_ages) && input$dsex == "All", "Updating filters..."))
       d <- detail_query(input$method, input$dcounty, input$dyear, input$dage, input$dsex)
       if (isTRUE(input$suppress)) d <- d[records >= 5]
       return(search_rows(d, "icd11_code")[order(-cases)])
     }
-    d <- if (input$level == "nat") nat_table() else cty_table()
+    d <- if (input$level == "nat") load_national() else load_county()
     validate(need(!is.null(d), "Result tables not found. Run the update first."))
     d <- d[method == input$method]
     if (input$level == "cty" && isTRUE(input$county != "All counties")) d <- d[ck == input$county]
@@ -203,7 +180,7 @@ server <- function(input, output, session) {
     if (j$is_alive()) return(invalidateLater(2000))
     ok <- identical(j$get_exit_status(), 0L)
     state(if (ok) "Update finished. The dashboard and tables have been reloaded." else "Update failed. See the log below.")
-    version(as.numeric(file.mtime(P("dashboard", "index.html"))))
+    version(dashboard_version())
     job(NULL)
   })
   output$status <- renderText(state())
@@ -215,3 +192,4 @@ server <- function(input, output, session) {
 }
 
 shinyApp(ui, server)
+

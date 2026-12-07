@@ -1,5 +1,5 @@
 # =============================================================================
-# R/18_forecast_2035.R - projection to 2035 (end of the KNBS projection)
+# R/18_forecast_2035.R - projection a few years ahead (horizon_end; run_bod uses 2 years)
 # -----------------------------------------------------------------------------
 # Demographic projection of the Triangulated and Consensus figures:
 #   rate   = mean annual count 2022-2025 / mean KNBS population 2022-2025,
@@ -11,11 +11,11 @@
 # ageing change the figures. Consensus is the lower view (health records only),
 # Triangulated the fuller view (adds claims, programme and other sources).
 # Outputs:
-#   forecast_2035.parquet               every cell, 2026-2035 (CONFIDENTIAL)
+#   forecast_2035.parquet               every cell, projected years (CONFIDENTIAL)
 #   Outputs/bod_trend_2022_2035.parquet county x year x cause, estimated + projected
 #   Outputs/bod_forecast_2035_national.csv
 # =============================================================================
-bod_forecast_2035 <- function(years, horizon_end = 2035,
+bod_forecast_2035 <- function(years, horizon_end = max(years) + 2,
                               detail = "Outputs/bod_detail_county_year_age_sex.parquet",
                               pop_file = "config/knbs_population_projection.csv",
                               out = "forecast_2035.parquet") {
@@ -69,6 +69,6 @@ bod_forecast_2035 <- function(years, horizon_end = 2035,
   nat[, population := tot[, sum(population), by = year]$V1[match(nat$year, tot[, sum(population), by = year]$year)]]
   setorder(nat, method, year)
   fwrite(nat, "Outputs/bod_forecast_2035_national.csv")
-  cat(sprintf("[forecast 2035] %d-%d -> %s (%.0f MB) | Outputs/bod_trend_2022_2035.parquet\n", min(fy), max(fy), out, file.size(out) / 1e6))
+  cat(sprintf("[forecast] %d-%d -> %s (%.0f MB) | Outputs/bod_trend_2022_2035.parquet\n", min(fy), max(fy), out, file.size(out) / 1e6))
   invisible(nat)
 }
