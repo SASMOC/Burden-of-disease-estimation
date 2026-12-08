@@ -1,3 +1,4 @@
 cause,measure,value,source
-HIV/AIDS,living_with_hiv,1400000,"National figure supplied by the project team (about 1.4 million people living with HIV); published source and year to be confirmed"
+HIV/AIDS,living_with_hiv,1400000,"KHIS aggregate programme data (about 1.4 million people living with HIV)"
 HIV/AIDS,new_infections_per_year,20000,"National figure supplied by the project team (about 20,000 new HIV infections a year); published source and year to be confirmed"
+Diabetes mellitus,cases_per_year,850000,"National figure supplied by the project team (about 850,000 people living with diabetes); the IDF Diabetes Atlas puts adults aged 20-79 with diabetes in Kenya at about 831,000 in 2024, and the figure here also covers other ages. Shared across counties by KHIS outpatient diabetes diagnoses"

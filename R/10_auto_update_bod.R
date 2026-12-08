@@ -77,11 +77,46 @@ bod_standardise <- function(df, facilities_df) {
     dplyr::select(-org_code)
 }
 
+# --- 0b. Sex-specific conditions --------------------------------------------
+# A record whose condition can occur in only one sex (config/sex_specific_conditions.csv:
+# prostate, testis or male genital disease for men; ovary, cervix, uterus, female genital
+# disease, pregnancy and childbirth for women) is given that sex when it is recorded as the
+# other sex, as intersex or as unknown, so that no sex-specific condition is counted in the
+# other sex. The diagnosis is kept and the sex field is treated as the error.
+# Each correction is added to the log in Outputs/sex_corrections.csv.
+BOD_SEX_RULES <- "config/sex_specific_conditions.csv"
+# the only possible sex for each ICD-11 code ("female", "male"), NA where either sex is possible
+bod_sex_need <- function(code) {
+  code <- stringr::str_to_lower(code); need <- rep(NA_character_, length(code))
+  if (!file.exists(BOD_SEX_RULES)) return(need)
+  ru <- utils::read.csv(BOD_SEX_RULES, colClasses = "character")
+  ru <- ru[order(-nchar(ru$prefix)), ]                                  # most specific prefix first
+  for (i in seq_len(nrow(ru))) need[is.na(need) & startsWith(code, stringr::str_to_lower(ru$prefix[i]))] <- ru$sex[i]
+  need
+}
+bod_fix_sex <- function(store, log_file = "Outputs/sex_corrections.csv") {
+  if (is.null(store) || !nrow(store) || !file.exists(BOD_SEX_RULES)) return(store)
+  code <- stringr::str_to_lower(store$Final_Code); need <- bod_sex_need(code)
+  g <- store$gender
+  fix <- !is.na(need) & (is.na(g) | g != need)
+  if (!any(fix)) return(store)
+  dir.create(dirname(log_file), showWarnings = FALSE)
+  lg <- data.table::data.table(condition = substr(code[fix], 1, 4), recorded = data.table::fcoalesce(g[fix], "missing"), corrected_to = need[fix],
+                               mode = if ("mode" %in% names(store)) store$mode[fix] else NA_character_)[, .(records = .N), by = .(condition, recorded, corrected_to, mode)]
+  if (file.exists(log_file)) lg <- data.table::rbindlist(list(data.table::fread(log_file, colClasses = list(character = c("condition", "recorded", "corrected_to", "mode"))), lg), use.names = TRUE, fill = TRUE)[
+    , .(records = sum(records)), by = .(condition, recorded, corrected_to, mode)]
+  data.table::fwrite(lg[order(-records)], log_file)
+  message("[sex] ", sum(fix), " records of sex-specific conditions given the only possible sex (", BOD_SEX_RULES, "); log: ", log_file)
+  store$gender[fix] <- need[fix]
+  store
+}
+
 # --- 1. Ingest: append + de-duplicate --------------------------------------
 bod_ingest <- function(new_data, facilities_df) {
   store <- if (file.exists(BOD_STORE)) readRDS(BOD_STORE) else NULL
+  if (!is.null(store)) { fixed <- bod_fix_sex(store); if (!identical(fixed$gender, store$gender)) { store <- fixed; saveRDS(store, BOD_STORE) } }
   if (!is.null(new_data)) {
-    new <- bod_standardise(new_data, facilities_df)
+    new <- bod_fix_sex(bod_standardise(new_data, facilities_df), log_file = "Outputs/sex_corrections_new_extract.csv")
     n0 <- if (is.null(store)) 0L else nrow(store)
     store <- dplyr::bind_rows(new, store)   # new first, so a re-sent (corrected) Event replaces the old row
     store <- if ("Event" %in% names(store)) dplyr::distinct(store, Event, .keep_all = TRUE) else dplyr::distinct(store)
@@ -578,6 +613,9 @@ r_names <- function(conds) {
   icd <- icd |> dplyr::mutate(code = stringr::str_to_lower(Code),
                               title = dplyr::coalesce(Level6, Level5, Level4, Level3, Level2, Level1))
   t <- icd$title[match(conds, icd$code)]
+  # titles missing from (or wrong in) the ICD file: config/icd11_name_overrides.csv (code, name)
+  ov <- tryCatch(utils::read.csv("config/icd11_name_overrides.csv", stringsAsFactors = FALSE, colClasses = "character"), error = function(e) NULL)
+  if (!is.null(ov) && nrow(ov)) { o <- ov$name[match(conds, stringr::str_to_lower(ov$code))]; t <- dplyr::coalesce(o, t) }
   stats::setNames(dplyr::coalesce(t, conds), conds)
 }
 

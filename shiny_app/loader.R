@@ -29,6 +29,9 @@ FILES <- list(
   # short-term forecast (R/18_forecast_2035.R; file names are historical)
   trend           = P("Outputs", "bod_trend_2022_2035.parquet"),
   intervals       = P("Outputs", "bod_forecast_intervals.parquet"),
+  # explorer tables and filter choices prepared after each run (explorer.R: ex_write_cache), so the
+  # hosted app reads one small file instead of scanning the detailed table (memory)
+  explorer_dir    = P("Outputs", "explorer"),
   # reference data
   population      = P("config", "knbs_population_projection.csv"),
   deaths_national = P("config", "knbs_deaths_national.csv"),
@@ -38,6 +41,14 @@ FILES <- list(
   run_bod         = P("run_bod.R")
 )
 has_file <- function(name) file.exists(FILES[[name]])
+# a prepared file is used only if the files it was made from are unchanged since (same sizes, recorded in
+# sources.rds when it was written). Sizes, not times: a hosted server does not keep file times.
+SOURCE_FILES <- c("national", "county", "detail", "detail_bayes")
+source_sizes <- function() vapply(SOURCE_FILES, function(n) if (has_file(n)) file.size(FILES[[n]]) else NA_real_, numeric(1))
+fresh_file <- function(f, from = NULL) {
+  s <- file.path(FILES$explorer_dir, "sources.rds")
+  file.exists(f) && file.exists(s) && identical(readRDS(s), source_sizes())
+}
 
 # ---- cache ------------------------------------------------------------------
 .cache <- new.env()
@@ -125,6 +136,11 @@ distinct_cols <- function(name, cols) {
 }
 # list(methods, detail_methods, counties, years, ages, sexes, bayes_ages, bayes_sexes)
 load_choices <- function() memo("choices", c("national", "county", "detail", "detail_bayes"), function() {
+  f <- file.path(FILES$explorer_dir, "choices.rds")
+  if (fresh_file(f, c("national", "county", "detail", "detail_bayes"))) return(readRDS(f))
+  make_choices()
+})
+make_choices <- function() {
   d <- distinct_cols("detail", c("method", "county", "year", "age_group", "sex"))
   b <- distinct_cols("detail_bayes", c("method", "age_group", "sex"))
   m <- unique(c(load_national()$method, load_county()$method))
@@ -136,7 +152,11 @@ load_choices <- function() memo("choices", c("national", "county", "detail", "de
        sexes          = in_order(d$sex, SEX_ORDER),
        bayes_ages     = age_order(b$age_group),
        bayes_sexes    = in_order(b$sex, SEX_ORDER))
-})
+}
+# counts (cases, deaths, YLL, YLD, DALYs and their intervals) are shown and downloaded as whole
+# numbers; rates per 100,000 keep their decimals. The result files keep exact values.
+count_cols <- function(d) grep("^(cases|deaths|yll|yld|dalys)(_lo|_hi|_low|_high)?$", names(d), value = TRUE)
+whole_counts <- function(d) { d <- data.table::copy(data.table::as.data.table(d)); for (j in count_cols(d)) data.table::set(d, j = j, value = round(d[[j]])); d }
 # the preferred value if it is a choice, else the first choice
 pick <- function(choices, preferred) if (length(preferred) && preferred[1] %in% choices) preferred[1] else choices[1]
 

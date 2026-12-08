@@ -9,6 +9,7 @@
 #   Data tables  : every condition x method x all metrics, national and county, plus the
 #                  detailed table (county x year x age group x sex x condition)
 #   Update data  : add a new tracker extract and rebuild (this computer only)
+#   Ask (button) : assistant on every tab (assistant.R, Claude API, needs ANTHROPIC_API_KEY)
 # =============================================================================
 library(shiny)
 library(bslib)
@@ -31,6 +32,7 @@ is_local <- function(session) {
 
 source(file.path(APP_DIR, "explorer.R"), local = TRUE)
 source(file.path(APP_DIR, "forecast.R"), local = TRUE)
+source(file.path(APP_DIR, "assistant.R"), local = TRUE)   # "Ask" panel (Claude API; needs ANTHROPIC_API_KEY)
 
 # text sizes follow the KNBS KDHS portal: 17px text, 15px smallest, 19px menu, 22px title
 TEXT_CSS <- "
@@ -44,9 +46,10 @@ TEXT_CSS <- "
 "
 
 ui <- page_navbar(
+  id = "nav",
   title = "Kenya Burden of Diseases",
   theme = bs_theme(version = 5, primary = "#084887", secondary = "#27aae1", warning = "#fe7501", "font-size-base" = "1.0625rem"),
-  header = tags$head(tags$style(HTML(TEXT_CSS))),
+  header = tagList(tags$head(tags$style(HTML(TEXT_CSS))), assistant_ui()),
   navbar_options = navbar_options(bg = "#084887", theme = "dark"),
   fillable = c("Dashboard", "Distribution explorer"),
   nav_panel("Dashboard", uiOutput("dash", fill = TRUE)),
@@ -75,6 +78,7 @@ server <- function(input, output, session) {
 
   explorer_server(input, output, session, version)
   forecast_server(input, output, session)
+  assistant_server(input, output, session)
 
   output$dash <- renderUI(tags$iframe(src = sprintf("bod/index.html?v=%.0f", version()),
     title = "Burden of disease dashboard", style = "width:100%;height:calc(100vh - 90px);border:0"))
@@ -121,6 +125,8 @@ server <- function(input, output, session) {
     if (input$level == "det") {
       validate(need(has_file(if (input$method == "Bayesian") "detail_bayes" else "detail"), "Detailed table not found. Run the update first."))
       if (input$method == "Bayesian") validate(need(input$dage %in% c("All", choices()$bayes_ages) && input$dsex == "All", "Updating filters..."))
+      # the whole detailed table (millions of rows) does not fit in the hosted app's memory
+      validate(need(input$dcounty != "All", "Choose a county: the detailed table for all counties is too large to show at once. National and county totals are under the other levels, and the County & age explorer adds up any selection."))
       d <- detail_query(input$method, input$dcounty, input$dyear, input$dage, input$dsex)
       if (isTRUE(input$suppress)) d <- d[records >= 5]
       return(search_rows(d, "icd11_code")[order(-cases)])
@@ -133,13 +139,14 @@ server <- function(input, output, session) {
   })
   output$tbl <- DT::renderDT({
     d <- filtered()
-    d <- public_names(d)
+    d <- public_names(whole_counts(d))
     DT::datatable(d, rownames = FALSE, filter = "none", options = list(pageLength = 20, scrollX = TRUE, dom = "tip")) |>
-      DT::formatRound(setdiff(names(d)[vapply(d, is.numeric, TRUE)], c("year", "records")), 1)
+      DT::formatRound(setdiff(names(d)[vapply(d, is.numeric, TRUE)], c("year", "records", count_cols(d))), 1) |>
+      DT::formatRound(count_cols(d), 0)
   }, server = TRUE)
   output$dl <- downloadHandler(
     filename = function() sprintf("bod_%s_%s_%s.csv", input$level, input$method, Sys.Date()),
-    content = function(file) fwrite(public_names(filtered()), file))
+    content = function(file) fwrite(public_names(whole_counts(filtered())), file))
 
   # ---- update ---------------------------------------------------------------
   output$update_ui <- renderUI({

@@ -26,17 +26,37 @@ ex_key <- function(x) tolower(gsub("[^A-Za-z]", "", x))
 ex_sum <- function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
 
 # one method's cells; cached by loader.R until the files change or another method is chosen
-ex_load <- function(method) memo("explorer", c("detail", "county"), function() ex_prepare(method), key = method)
+ex_load <- function(method) memo("explorer", c("detail", "county"), function() {
+  f <- ex_cache_file(method)
+  if (fresh_file(f)) { message("explorer: prepared table for ", method); return(data.table::as.data.table(arrow::read_parquet(f))) }
+  message("explorer: building ", method, " from the detailed table (slow, needs memory)")
+  ex_prepare(method)
+}, key = method)
+ex_cache_file <- function(method) file.path(FILES$explorer_dir, paste0(gsub("[^A-Za-z0-9_]", "", method), ".parquet"))
+# text columns as factors: about a quarter less memory than text, and much less than scanning the detailed table
+ex_lean <- function(d) {
+  for (j in intersect(c("county", "ck", "age_group", "sex", "icd11_code", "condition", "gbd_cause"), names(d)))
+    data.table::set(d, j = j, value = factor(d[[j]]))
+  d[]
+}
+# run after each update (run_bod.R): one prepared table per method, and the filter choices
+ex_write_cache <- function() {
+  dir.create(FILES$explorer_dir, showWarnings = FALSE)
+  ch <- make_choices(); saveRDS(ch, file.path(FILES$explorer_dir, "choices.rds"))
+  for (m in ch$detail_methods) { arrow::write_parquet(ex_prepare(m), ex_cache_file(m)); gc() }
+  saveRDS(source_sizes(), file.path(FILES$explorer_dir, "sources.rds"))   # written last: marks the set complete
+  invisible(ch$detail_methods)
+}
 ex_prepare <- function(method) {
   if (method == "Bayesian") return(ex_bayes())
   d <- detail_query(method)
   d[, c("population", "prevalence_per_100k", "mortality_per_100k", "daly_rate_per_100k", "method") := NULL]
   d[, ck := ex_key(county)]
   d[is.na(gbd_cause), gbd_cause := "Not mapped"]
-  d[is.na(condition), condition := icd11_code]
-  d[, condition := paste0(icd11_code, " - ", condition)]
+  # "CODE - name"; a code without a title shows the code alone
+  d[, condition := fifelse(is.na(condition) | tolower(condition) == tolower(icd11_code), toupper(icd11_code), paste0(toupper(icd11_code), " - ", condition))]
   if (method == "Consensus") d <- ex_align(d, load_county()[method == "Consensus"])
-  d
+  ex_lean(d)
 }
 # The Bayesian model has county x condition annual averages only: no year, age or
 # sex. Each year is given the annual average so that sums over years return it.
@@ -56,7 +76,7 @@ ex_bayes <- function() {
   d <- b[rep(seq_len(nrow(b)), each = length(yrs))]
   d[, `:=`(year = rep(yrs, nrow(b)), age_group = "All ages", sex = "Both")]
   d[, records := as.integer(records %/% length(yrs) + (match(year, yrs) <= records %% length(yrs)))]
-  d[]
+  ex_lean(d)
 }
 ex_align <- function(d, target) {
   ny <- data.table::uniqueN(d$year)
@@ -79,39 +99,49 @@ ex_align <- function(d, target) {
 ex_pop <- function() load_population()
 
 # f: list(years, counties, ages, sexes, causes, conds); an empty entry means "all"
-ex_filter <- function(d, f) {
-  keep <- rep(TRUE, nrow(d))
-  if (length(f$years)) keep <- keep & d$year %in% as.integer(f$years)
-  if (length(f$counties)) keep <- keep & d$county %in% f$counties
-  if (length(f$ages)) keep <- keep & d$age_group %in% f$ages
-  if (length(f$sexes)) keep <- keep & d$sex %in% f$sexes
-  if (length(f$causes)) keep <- keep & d$gbd_cause %in% f$causes
-  if (length(f$conds)) keep <- keep & d$condition %in% f$conds
-  d[keep]
+# row numbers of d that match f (NULL = every row); the table itself is never copied
+ex_rows <- function(d, f) {
+  keep <- NULL
+  add <- function(k) keep <<- if (is.null(keep)) k else keep & k
+  if (length(f$years)) add(d$year %in% as.integer(f$years))
+  if (length(f$counties)) add(d$county %in% f$counties)
+  if (length(f$ages)) add(d$age_group %in% f$ages)
+  if (length(f$sexes)) add(d$sex %in% f$sexes)
+  if (length(f$causes)) add(d$gbd_cause %in% f$causes)
+  if (length(f$conds)) add(d$condition %in% f$conds)
+  if (is.null(keep)) NULL else which(keep)
 }
+ex_filter <- function(d, f) { i <- ex_rows(d, f); if (is.null(i)) d else d[i] }
 
 # by: any of county, year, age_group, age_band, sex, condition (or none for one total row)
+# Grouped in place on the cached table (no copy of its millions of rows: the hosted app has 1 GB).
 ex_summarise <- function(d, pop, f, by = character(), suppress = TRUE) {
-  x <- ex_filter(d, f)
-  if (!nrow(x)) return(NULL)
+  i <- ex_rows(d, f)
+  if (!is.null(i) && !length(i)) return(NULL)
+  if (is.null(i)) i <- seq_len(nrow(d))
   years <- if (length(f$years)) as.integer(f$years) else sort(unique(d$year))
   ny <- if ("year" %in% by) 1 else length(years)
-  if ("age_band" %in% by) x[, age_band := ex_band(age_group)]
   # when ages or sexes are restricted or shown separately, rates use only rows that have a population
-  known <- rep(TRUE, nrow(x))
-  if (length(f$ages)) known <- known & x$age_group != "Unknown"
-  if (length(f$sexes)) known <- known & x$sex %in% c("female", "male")
-  x[, `:=`(rc = cases * known, rd = deaths * known, ry = yll * known, rl = yld * known, ra = dalys * known)]
-  vals <- c("cases", "deaths", "yll", "yld", "dalys", "rc", "rd", "ry", "rl", "ra")
-  g <- x[, c(list(records = sum(records)), lapply(.SD, ex_sum)), by = by, .SDcols = vals]
+  known <- rep(TRUE, nrow(d))
+  if (length(f$ages)) known <- known & d$age_group != "Unknown"
+  if (length(f$sexes)) known <- known & d$sex %in% c("female", "male")
+  byx <- lapply(by, function(b) if (b == "age_band") ex_band(d$age_group[i]) else d[[b]][i]); names(byx) <- by
+  if (!length(by)) byx <- list(.all = rep(1L, length(i)))   # always grouped: .I is then the row in d
+  all_rows <- length(i) == nrow(d)   # no filter: group the whole table without taking a subset
+  g <- d[if (all_rows) TRUE else i, .(records = sum(records), cases = ex_sum(cases), deaths = ex_sum(deaths), yll = ex_sum(yll), yld = ex_sum(yld),
+              dalys = ex_sum(dalys), rc = ex_sum(cases * known[.I]), rd = ex_sum(deaths * known[.I]), ry = ex_sum(yll * known[.I]),
+              rl = ex_sum(yld * known[.I]), ra = ex_sum(dalys * known[.I])), by = byx]
+  if (!length(by)) g[, .all := NULL]
+  for (b in intersect(by, c("county", "age_group", "sex", "condition"))) if (is.factor(g[[b]])) data.table::set(g, j = b, value = droplevels(g[[b]]))
 
   p <- pop[year %in% years]
   if (length(f$counties)) p <- p[ck %in% ex_key(f$counties)]
   if (length(f$ages)) p <- p[age_group %in% f$ages]
   if (length(f$sexes)) p <- p[sex %in% f$sexes]
   pby <- intersect(by, c("county", "year", "age_group", "age_band", "sex"))
-  if ("county" %in% pby) { p <- data.table::copy(p); p[, county := x$county[match(ck, x$ck)]] }
+  if ("county" %in% pby) { p <- data.table::copy(p); p[, county := as.character(d$county)[match(ck, as.character(d$ck))]] }
   if ("age_band" %in% pby) { p <- data.table::copy(p); p[, age_band := ex_band(age_group)] }
+  for (b in intersect(pby, names(g))) if (is.factor(g[[b]])) data.table::set(g, j = b, value = as.character(g[[b]]))
   if (length(pby)) {
     pp <- p[, .(py = sum(as.numeric(population))), by = pby]
     g <- merge(g, pp, by = pby, all.x = TRUE, sort = FALSE)
@@ -197,12 +227,12 @@ explorer_server <- function(input, output, session, version) {
   })
   observeEvent(dat(), {
     d <- dat()
-    updateSelectizeInput(session, "ex_causes", choices = sort(unique(d$gbd_cause)), selected = isolate(input$ex_causes), server = TRUE)
+    updateSelectizeInput(session, "ex_causes", choices = sort(unique(as.character(d$gbd_cause))), selected = isolate(input$ex_causes), server = TRUE)
   })
   # the condition list follows the chosen causes
   observe({
     d <- dat(); cs <- input$ex_causes
-    ch <- sort(unique(if (length(cs)) d$condition[d$gbd_cause %in% cs] else d$condition))
+    ch <- sort(unique(as.character(if (length(cs)) d$condition[d$gbd_cause %in% cs] else d$condition)))
     updateSelectizeInput(session, "ex_conds", choices = ch, selected = intersect(isolate(input$ex_conds), ch), server = TRUE)
   })
 
@@ -235,11 +265,12 @@ explorer_server <- function(input, output, session, version) {
   output$ex_bayes <- renderUI(if (identical(input$ex_method, "Bayesian")) div(class = "alert alert-info py-2 mb-2",
     "Bayesian: yearly averages by county and condition only. The year, age and sex filters and breakdowns do not apply. Where no model was fitted for a county and condition, the figure is the classical consensus."))
   output$ex_tri <- renderUI(if (isTRUE(input$ex_method == "Triangulated")) div(class = "alert alert-info py-2 mb-2",
-    "Triangulated: Consensus raised where SHA claims or another source is higher. TB cases follow programme notifications exactly (TIBU register where available, e.g. Kirinyaga), and HIV cases are people living with HIV, set to the national figure. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
+    "Triangulated: Consensus raised where SHA claims or another source is higher. TB cases follow programme notifications exactly (TIBU register where available, e.g. Kirinyaga), HIV cases are people living with HIV, set to the national figure (about 1.4 million, shared by people on ART in each county), and diabetes cases are people living with diabetes, set to the national figure (about 850,000, shared by outpatient diabetes diagnoses). Sex-specific conditions (for example prostate or cervical cancer, pregnancy and delivery) appear only in the possible sex. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
   output$ex_note <- renderUI({
-    x <- ex_filter(dat(), filt())
-    if (!nrow(x) || sum(x$cases) <= 0) return(NULL)
-    cover <- 100 * sum(x$cases[!is.na(x$yld)]) / sum(x$cases)
+    d <- dat(); i <- ex_rows(d, filt()); if (is.null(i)) i <- seq_len(nrow(d))
+    cs <- d$cases[i]
+    if (!length(i) || sum(cs) <= 0) return(NULL)
+    cover <- 100 * sum(cs[!is.na(d$yld[i])]) / sum(cs)
     if (cover >= 99.5) return(NULL)
     div(class = "alert alert-warning py-2 mb-2", sprintf(
       "YLD and DALYs are incomplete: only %.0f%% of the selected cases have a disability weight. Conditions without one are left out of YLD and DALYs.", cover))
@@ -284,12 +315,12 @@ explorer_server <- function(input, output, session, version) {
     num <- setdiff(names(g), c("county", "year", "age_group", "sex", "condition", "records", "hidden"))
     DT::datatable(g, rownames = FALSE, colnames = unname(labs[names(g)]), filter = "top",
                   options = list(pageLength = 15, scrollX = TRUE, dom = "tip"), class = "display nowrap compact") |>
-      DT::formatRound(setdiff(num, "population"), 1) |> DT::formatRound(intersect(num, "population"), 0)
+      DT::formatRound(setdiff(num, c("population", count_cols(g))), 1) |> DT::formatRound(intersect(num, c("population", count_cols(g))), 0)
   }, server = TRUE)
   output$ex_dl <- downloadHandler(
     filename = function() sprintf("bod_%s_%s_%s.csv", input$ex_method, paste(c(input$ex_by, "table"), collapse = "_"), Sys.Date()),
     content = function(file) {
-      g <- data.table::copy(tbl()); g[hidden == TRUE, records := NA]
+      g <- whole_counts(tbl()); g[hidden == TRUE, records := NA]
       data.table::fwrite(g[, method := input$ex_method], file)
     })
 
@@ -339,7 +370,8 @@ explorer_server <- function(input, output, session, version) {
 
   # ---- trends ----
   output$ex_records <- renderUI({
-    r <- ex_filter(dat(), filt())[, .(n = sum(records)), by = year][order(year)]
+    d <- dat(); i <- ex_rows(d, filt()); if (is.null(i)) i <- seq_len(nrow(d))
+    r <- d[i, .(n = sum(records)), by = year][order(year)]
     if (nrow(r)) p(class = "text-muted small mb-1", paste(if (identical(isolate(input$ex_method), "Triangulated")) "Records behind these choices (tracker records plus claims patients):" else "Tracker records behind these choices:", paste0(r$year, ": ", format(r$n, big.mark = ",", trim = TRUE), collapse = " | ")))
   })
   output$ex_trend <- plotly::renderPlotly({

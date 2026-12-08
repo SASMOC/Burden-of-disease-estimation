@@ -75,6 +75,7 @@ if (!(isTRUE(CFG$reuse_engine) && file.exists(BOD_COUNTY) && file.exists(BOD_REF
                                   claims_path = CFG$claims_path,
                                   util_path = CFG$util_path), bayes_arg))
 CT   <- readRDS(BOD_COUNTY); REF <- readRDS(BOD_REFSNAP); CYC <- readRDS(BOD_CY)
+REF$names <- r_names(names(REF$names))   # current titles, incl. config/icd11_name_overrides.csv (the snapshot may predate an override)
 years <- REF$years; counties <- CT$counties; NCO <- nrow(counties)
 cnty_name <- setNames(counties$county, counties$ck)
 

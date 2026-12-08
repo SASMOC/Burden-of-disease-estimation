@@ -220,6 +220,9 @@ bod_triangulated_cells <- function(d, est, cons_e, claims_cells, years) {
   library(data.table)
   ny <- length(years); keys <- c("county", "age_group", "gender", "cond")
   x <- d[method == "Consensus"]
+  # sex-specific conditions (config/sex_specific_conditions.csv) only in the possible sex, in tracker cells and claims alike
+  nd <- bod_sex_need(x$cond); x[!is.na(nd), gender := nd[!is.na(nd)]]
+  if (nrow(claims_cells)) { claims_cells <- data.table::copy(claims_cells); nd <- bod_sex_need(claims_cells$cond); claims_cells[!is.na(nd), sex := nd[!is.na(nd)]] }
   nm <- unique(x[, .(ck = .ckey(county), county)])
   cnames <- unique(data.table(ck = .ckey(nm$county), county = nm$county), by = "ck")
   x[, ck := .ckey(county)]

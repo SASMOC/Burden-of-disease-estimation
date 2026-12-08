@@ -83,7 +83,7 @@ new_files <- inbox[!paste(basename(inbox), inbox_sig) %in% paste(names(man$files
 
 src_sig <- setNames(sig(SOURCES), names(SOURCES))
 changed <- names(SOURCES)[is.na(man$sources[names(SOURCES)]) | man$sources[names(SOURCES)] != src_sig]
-code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/16_programme_sources.R", "R/17_analyzed_export.R", "R/18_forecast_2035.R", "R/19_burden_workbook.R", "R/22_forecast_intervals.R", "R/23_hiv_on_art.R", "PLWHIV-data.csv", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
+code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/16_programme_sources.R", "R/17_analyzed_export.R", "R/18_forecast_2035.R", "R/19_burden_workbook.R", "R/22_forecast_intervals.R", "R/23_hiv_on_art.R", "PLWHIV-data.csv", "config/icd11_name_overrides.csv", "config/sex_specific_conditions.csv", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
 code_sig <- setNames(sig(code_files), code_files)
 code_changed <- !identical(code_sig, man$code)
 
@@ -137,6 +137,9 @@ if (!BOD_FORCE && !length(new_files) && !length(changed) && !code_changed && fil
   CFG_OVERRIDE <- list(new_data = new_data, workers = getOption("bod.workers"),
                        bayes = if (identical(BOD_BAYES_MODE, "cache")) "cache" else "full")
   source("BoD_integrated_dashboard.R")                       # errors stop here: manifest not updated
+  # prepared explorer tables for the Shiny app (Outputs/explorer): the hosted app reads these
+  # instead of the whole detailed table, which ran it out of memory
+  local({ APP_DIR <- "shiny_app"; source("shiny_app/loader.R", local = TRUE); source("shiny_app/explorer.R", local = TRUE); ex_write_cache() })
 
   saveRDS(list(files = inbox_sig, sources = setNames(sig(SOURCES), names(SOURCES)),
                code = setNames(sig(code_files), code_files), run = Sys.time()), MANIFEST)
