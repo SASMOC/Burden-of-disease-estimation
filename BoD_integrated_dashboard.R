@@ -666,6 +666,7 @@ json <- iconv(json, "UTF-8", "UTF-8", sub = ""); tpl <- iconv(tpl, "UTF-8", "UTF
 html <- sub("/*__DATA__*/null", json, tpl, fixed = TRUE)
 writeLines(html, file.path(CFG$out_dir, "index.html"), useBytes = TRUE)
 source("R/27_year_view.R", local = new.env())     # single-year files for the Year selector
+source("R/28_split_dashboard.R", local = TRUE); bod_split_dashboard(file.path(CFG$out_dir, "index.html"))   # faster first load
 # tidy exports
 long_tab <- R_est[, .(cause = gbd$cause_name[match(node, gbd$cause_key)], node, ck, method, cases, deaths, yll, yld, dalys)]
 long_tab[, county := cnty_name[ck]][, `:=`(prev_per_100k = cases / avgpop[match(ck, counties$ck)] * 1e5,

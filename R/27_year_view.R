@@ -19,7 +19,7 @@ M <- unlist(D$meta$methods)
 CK <- vapply(D$counties, function(c) key(c$name), "")
 nodes <- rbindlist(lapply(D$nodes, function(n) data.table(id = n$id, name = n$name, parent = if (is.null(n$parent)) NA_character_ else n$parent)))
 CO <- rbindlist(lapply(D$cond, function(c) data.table(cond = tolower(c$code), code = c$code, unit = c$unit,
-  dw = if (is.numeric(c$dw)) c$dw else NA_real_, big = !is.null(c$km))))
+  dw = if (is.numeric(c$dw)) c$dw else NA_real_, big = !is.null(c$km) || isTRUE(c$big))))
 up <- function(u) { out <- "ALL"; while (!is.na(u) && u %in% nodes$id) { out <- c(out, u); u <- nodes$parent[match(u, nodes$id)] }; unique(out) }
 cn <- rbindlist(lapply(unique(CO$unit), function(u) data.table(unit = u, node = up(u))))
 cn <- merge(CO[, .(cond, unit)], cn, by = "unit", allow.cartesian = TRUE)

@@ -869,7 +869,7 @@ function condDetail(code) {
   const pick = (v, p) => mt.rate ? rate(v[j], p) : v[j];
   const head = `<th>Cases</th><th>Deaths</th><th>YLL</th><th>YLD</th><th>DALYs</th><th>Prevalence /100k</th><th>Mortality /100k</th><th>DALY rate /100k</th>`;
   const line = (label, v, p, on, attr) => `<tr ${attr || ""} style="${on ? "font-weight:700;background:var(--surface2)" : ""}"><td>${label}</td>${v.map(x => `<td>${fmt(x)}</td>`).join("")}<td>${rf(rate(v[0], p))}</td><td>${rf(rate(v[1], p))}</td><td>${rf(rate(v[4], p))}</td></tr>`;
-  const sel = vals(mi, ci), p = popOf(ci), noCty = !r.km;
+  const sel = vals(mi, ci), p = popOf(ci), noCty = !r.km && !r.big;
   const K = D.knbs && D.knbs.nodes ? D.knbs.nodes[r.unit] : null, X = D.ext[r.unit];
   const src = [
     ["Cause (hierarchy)", NODES[r.unit] ? NODES[r.unit].path : "Unmapped"],
@@ -879,7 +879,7 @@ function condDetail(code) {
     ["Service utilisation, patients per year (floor)", r.util == null ? "No match for this code" : fmt(r.util)],
     ["KNBS registered deaths per year (cause level)", K ? `${fmt(K.raw)} registered; ${fmt(K.adj)} adjusted for completeness. Covers the whole cause, not this code alone` : "No KNBS label maps to this cause"],
     ["Programme data (cause level)", X ? X.label : "None for this cause"]];
-  $("#cdetail").innerHTML = `<div class="card" style="margin-bottom:14px"><h3>${condLabel(r)}</h3><div class="sub">${place} · ${mname} method · annual averages over ${MT.window}. Change Method, Metric or County above. “–” means not computable. <a href="#" id="cclear">Clear condition</a></div>
+  $("#cdetail").innerHTML = `<div class="card" style="margin-bottom:14px"><h3>${condLabel(r)}</h3><div class="sub">${place} · ${mname} · annual averages over ${MT.window}. Change Method, Metric or County above. “–” means not computable. <a href="#" id="cclear">Clear condition</a></div>
     ${ci >= 0 && noCty ? `<p class="note">County results are only held in the dashboard for conditions with at least 10 cases (combined methods) a year. See Outputs/bod_condition_county_all_metrics.parquet.</p>` : ""}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">${[["Cases", fmt(sel[0])], ["Deaths", fmt(sel[1])], ["YLL", fmt(sel[2])], ["YLD", fmt(sel[3])], ["DALYs", fmt(sel[4])], ["Prevalence /100k", rf(rate(sel[0], p))], ["Mortality /100k", rf(rate(sel[1], p))], ["DALY rate /100k", rf(rate(sel[4], p))]].map(a => kpi(a[0], a[1], "")).join("")}</div>
     <div class="grid g2"><div><h4>${mt.label}: the eight methods, ${place}</h4><div id="p_cm" class="plot"></div></div>
@@ -1866,6 +1866,13 @@ addEventListener("message", e => {
 initControls();
 (function () { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('tab')) st.tab = h.get('tab') === 'hier' ? 'home' : h.get('tab'); if (h.get('node') && NODES[h.get('node')]) { st.node = h.get('node'); $('#causeIn').value = NODES[st.node].name } if (h.get('county')) st.county = +h.get('county'); if (h.get('method')) st.method = h.get('method'); if (h.get('metric')) st.metric = h.get('metric'); const r = D.cond.find(c => c.code === h.get('cond')); if (r) { st.condSel = r.code; $('#condIn').value = condLabel(r) } $('#method').value = st.method; $('#metric').value = st.metric; $('#county').value = st.county })();
 render();
+// county detail for single conditions is a separate file, fetched once the first screen is showing
+setTimeout(() => {
+  if (!D.cond.some(c => c.big && !c.km)) return;
+  const s = document.createElement("script"); s.src = "lib/condkm.js";
+  s.onload = () => { D.cond.forEach((c, i) => { const k = window.CONDKM[c.code]; if (k) BASE.cond[i].km = k }); applyYear(); if (st.condSel) render() };
+  document.body.appendChild(s);
+}, 200);
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => document.querySelectorAll(".js-plotly-plot").forEach(p => Plotly.Plots.resize(p)), 150) });
 </script>
 </body>
