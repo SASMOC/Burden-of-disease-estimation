@@ -55,11 +55,16 @@ bod_burden_workbook <- function(years, out = "Outputs/Kenya_burden_of_disease.xl
   for (m in c("Triangulated", "Consensus")) versus[, (paste0(m, "_estimate")) := by_year[method == m]$d[match(year, by_year[method == m]$year)]]
   versus[, `:=`(Triangulated_pct_of_registered = 100 * Triangulated_estimate / registered_official, Triangulated_pct_of_expected = 100 * Triangulated_estimate / expected_official)]
 
-  notes <- data.table(Item = c("Period", "Figures", "Triangulated", "Consensus", "Other methods", "DALYs and YLD", "YLL",
+  # show the full name of the combined method; "Consensus" stays as the key in the files
+  for (d in list(national, cause, county, county_cause, agesex, forecast))
+    if ("method" %in% names(d)) d[method == "Consensus", method := "Estimates from combined methods"]
+  setnames(versus, "Consensus_estimate", "Combined_methods_estimate")
+
+  notes <- data.table(Item = c("Period", "Figures", "Triangulated", "Estimates from combined methods", "Other methods", "DALYs and YLD", "YLL",
                                "Registered and expected deaths", "Forecast", "Confidentiality", "Written"),
     Detail = c(paste(min(years), "to", max(years)), "Yearly averages unless a year is shown.",
       "Health records raised by claims, programme, other reports and registered deaths. The fuller view.",
-      "Median of the facility-adjusted methods, from health records only. The lower view.",
+      "Median of the facility-adjusted methods. Where another source changes cases, or the vital statistics change deaths, the Triangulated figure is shown.",
       "Shown on the National sheet only. M5 exceeds expected deaths and should not be used for mortality.",
       "Partial: only conditions with a disability weight have YLD, so YLD and DALYs are far too low. Do not rank causes by DALYs.",
       "Years of life lost, CEMA life table.",

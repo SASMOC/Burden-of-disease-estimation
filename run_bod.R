@@ -83,7 +83,7 @@ new_files <- inbox[!paste(basename(inbox), inbox_sig) %in% paste(names(man$files
 
 src_sig <- setNames(sig(SOURCES), names(SOURCES))
 changed <- names(SOURCES)[is.na(man$sources[names(SOURCES)]) | man$sources[names(SOURCES)] != src_sig]
-code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/16_programme_sources.R", "R/17_analyzed_export.R", "R/18_forecast_2035.R", "R/19_burden_workbook.R", "R/22_forecast_intervals.R", "R/23_hiv_on_art.R", "PLWHIV-data.csv", "config/icd11_name_overrides.csv", "config/sex_specific_conditions.csv", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
+code_files <- c("BoD_integrated_dashboard.R", "R/11_flow_figures.R", "R/12_profile_data.R", "R/13_detail_table.R", "R/14_triangulate_floor.R", "R/15_ihme.R", "R/16_programme_sources.R", "R/17_analyzed_export.R", "R/18_forecast_2035.R", "R/19_burden_workbook.R", "R/22_forecast_intervals.R", "R/23_hiv_on_art.R", "R/25_codem_deaths.R", "R/26_align_methods.R", "PLWHIV-data.csv", "config/icd11_name_overrides.csv", "config/sex_specific_conditions.csv", "R/10_auto_update_bod.R", "dashboard/bod_dashboard_template.html")
 code_sig <- setNames(sig(code_files), code_files)
 code_changed <- !identical(code_sig, man$code)
 

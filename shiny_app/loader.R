@@ -163,3 +163,39 @@ pick <- function(choices, preferred) if (length(preferred) && preferred[1] %in% 
 # ---- versioning -------------------------------------------------------------
 # changes after each rebuild; the app's reactive "version" follows it
 dashboard_version <- function() as.numeric(file.mtime(FILES$dashboard))
+
+# ---- which data stand behind "Triangulated" ----------------------------------
+# Outputs/bod_triangulated_sources.csv (written by each run): cond, sc = sources of the
+# cases, sd = source of the deaths. The label names them for the current choice.
+load_sources <- function() {
+  f <- file.path("Outputs", "bod_triangulated_sources.csv"); f <- file.path(dirname(dirname(FILES$national)), f)
+  if (!file.exists(f) || !has_file("national")) return(NULL)
+  memo("sources", "national", function() {
+    s <- fread(f, colClasses = "character")
+    g <- unique(load_national()[, .(cond = tolower(cond), gbd_cause = as.character(gbd_cause))])
+    merge(s[, cond := tolower(cond)], g, by = "cond", all.x = TRUE)
+  })
+}
+tri_label <- function(conds = NULL, causes = NULL, metric = "cases") {
+  s <- load_sources(); if (is.null(s)) return("Triangulated")
+  if (length(conds)) s <- s[cond %in% tolower(conds)] else if (length(causes)) s <- s[gbd_cause %in% causes]
+  keys <- if (grepl("daly", metric)) c("sc", "sd") else if (grepl("death|yll|mortal", metric)) "sd" else "sc"
+  found <- unlist(lapply(keys, function(k) unlist(strsplit(s[[k]][!is.na(s[[k]]) & nzchar(s[[k]])], " + ", fixed = TRUE))))
+  order <- c("KHIS aggregate", "Programme data (TB register)", "Programme data (national figure)", "SHA claims", "SHA utilisation", "KNBS vital statistics")
+  found <- order[order %in% found]
+  paste0("Triangulated (", if (length(found)) paste(found, collapse = " + ") else "health records only", ")")
+}
+# the name shown for a method; "Consensus" stays as the key in the files
+method_label <- function(x) ifelse(x == "Consensus", "Estimates from combined methods", x)
+
+# method choices with the Triangulated entry named by its sources
+method_choices <- function(methods, ...) stats::setNames(methods, ifelse(methods == "Triangulated", tri_label(...), method_label(methods)))
+# pop-up listing the sources behind "Triangulated" for the current choice
+tri_modal <- function(conds = NULL, causes = NULL) {
+  txt <- c(sc = tri_label(conds, causes, "cases"), sd = tri_label(conds, causes, "deaths"))
+  what <- if (length(conds)) paste(toupper(conds), collapse = ", ") else if (length(causes)) paste(causes, collapse = ", ") else "All conditions"
+  inside <- function(z) sub("\\)$", "", sub("^Triangulated \\(", "", z))
+  shiny::modalDialog(title = "Triangulated: sources used", easyClose = TRUE, footer = shiny::modalButton("Close"),
+    shiny::tags$p(shiny::tags$b(what)), shiny::tags$p(shiny::tags$b("Cases: "), inside(txt[["sc"]])), shiny::tags$p(shiny::tags$b("Deaths: "), inside(txt[["sd"]])),
+    shiny::tags$p(class = "text-muted small", "KHIS aggregate: county totals reported in KHIS. Programme data: TB register or a national programme figure. SHA claims: April to November 2025, not scaled up. SHA utilisation: unique patients over 12 months. KNBS vital statistics: registered deaths by cause, adjusted for completeness."))
+}

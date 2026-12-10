@@ -13,7 +13,9 @@ forecast_ui <- function() {
       selectInput("fc_metric", "Measure", FC_METRICS),
       downloadButton("fc_dl", "Download table"),
       helpText("Shaded bands are 95% credible intervals, from how much each series varied from year to year in 2022-2025. They assume that level continues, and do not cover errors in the data or method. No bands for DALYs or years lived with disability."), helpText("2022-2025 are estimates, not observed counts. To compare them with official deaths, choose All conditions and Deaths. Registered deaths are those recorded by civil registration (2025 provisional); expected deaths are the official estimate of all deaths.", "2022-2025 are estimates from the data. The projection runs only two years ahead, because four years of data cannot support a longer one. It holds the 2022-2025 rates of each county, age group, sex and condition constant and apply the KNBS projected population, so only population growth and ageing change the figures. DALYs and years lived with disability cover only the few conditions with a disability weight, so they are far too low. Years of life lost cover all conditions."),
-      helpText("Triangulated adds claims, programme and other sources to health records. Consensus uses health records only. The gap between them shows how much the data sources disagree. It is not a confidence interval.")),
+      uiOutput("fc_sources"),
+      actionLink("fc_src", "ⓘ Triangulated sources"),
+      helpText("Triangulated adds claims, programme and other sources to health records. Estimates from combined methods uses health records only. The gap between them shows how much the data sources disagree. It is not a confidence interval.")),
     card(full_screen = TRUE, card_header(textOutput("fc_title", inline = TRUE)), plotly::plotlyOutput("fc_plot", height = "420px")),
     card(card_header("Table"), tableOutput("fc_tab")))
 }
@@ -39,6 +41,9 @@ forecast_server <- function(input, output, session) {
     updateSelectInput(session, "fc_county", choices = c("Kenya", sort(unique(t$county))), selected = "Kenya")
     updateSelectizeInput(session, "fc_cause", choices = c("All conditions", sort(unique(t$cause))), selected = "All conditions", server = TRUE)
   })
+  observeEvent(input$fc_src, showModal(tri_modal(causes = if (isTRUE(input$fc_cause != "All conditions")) input$fc_cause)))
+  output$fc_sources <- renderUI({ req(input$fc_cause)
+    helpText(strong(tri_label(causes = if (input$fc_cause != "All conditions") input$fc_cause, metric = input$fc_metric))) })
   # methods, counties, causes and years all come from the forecast file
   methods <- reactive(in_order(trend()$method, METHOD_ORDER))
   output$fc_title <- renderText({ t <- trend(); if (is.null(t)) "Trend" else paste0("Trend ", min(t$year), "-", max(t$year)) })
@@ -79,13 +84,13 @@ forecast_server <- function(input, output, session) {
     if (!is.null(b)) for (md in names(cols)) {
       z <- b[b$method == md, ]; if (!nrow(z)) next
       z <- z[order(z$year), ]
-      p <- plotly::add_ribbons(p, x = z$year, ymin = z$low, ymax = z$high, name = paste(md, "95% interval"), line = list(width = 0),
+      p <- plotly::add_ribbons(p, x = z$year, ymin = z$low, ymax = z$high, name = paste(method_label(md), "95% interval"), line = list(width = 0),
                                fillcolor = plotly::toRGB(cols[[md]], 0.18), inherit = FALSE)
     }
     for (md in names(cols)) for (tp in c("Estimated", "Projected")) {
       z <- x[method == md & (type == tp | (tp == "Projected" & year == max(x$year[x$type == "Estimated"])))]
       if (!nrow(z)) next
-      p <- plotly::add_trace(p, x = z$year, y = z[[m]], type = "scatter", mode = "lines+markers", name = paste(md, tolower(tp)),
+      p <- plotly::add_trace(p, x = z$year, y = z[[m]], type = "scatter", mode = "lines+markers", name = paste(method_label(md), tolower(tp)),
                              line = list(color = cols[[md]], width = 3, dash = if (tp == "Projected") "dash" else "solid"),
                              marker = list(color = cols[[md]], size = 7))
     }
@@ -101,11 +106,11 @@ forecast_server <- function(input, output, session) {
     w <- data.table::dcast(x, year + type ~ method, value.var = m)
     data.table::setnames(w, c("year", "type"), c("Year", "Type"))
     ms <- intersect(methods(), names(w))
-    data.table::setnames(w, ms, paste(ms, "(estimate)"))
+    data.table::setnames(w, ms, paste(method_label(ms), "(estimate)"))
     b <- band()
     if (!is.null(b)) for (md in ms) {
       z <- b[b$method == md, ]; if (!nrow(z)) next; i <- match(w$Year, z$year)
-      data.table::set(w, j = paste(md, "95% low"), value = z$low[i]); data.table::set(w, j = paste(md, "95% high"), value = z$high[i])
+      data.table::set(w, j = paste(method_label(md), "95% low"), value = z$low[i]); data.table::set(w, j = paste(method_label(md), "95% high"), value = z$high[i])
     }
     off <- official()
     if (!is.null(off)) for (v in setdiff(names(off), "year")) data.table::set(w, j = paste(v, "(official)"), value = off[[v]][match(w$Year, off$year)])

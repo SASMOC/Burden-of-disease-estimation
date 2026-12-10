@@ -267,7 +267,10 @@ bod_triangulated_cells <- function(d, est, cons_e, claims_cells, years) {
   for (v in c("c1", "d1", "y1", "records")) set(grid, which(is.na(grid[[v]])), v, 0)
   # v1 / tot sums to ny over the years, so the yearly values average to the annual figure
   part <- function(v1, tot, base) fifelse(tot > 0, v1 / tot * base, base)
-  grid[, `:=`(cases = pmax(part(c1, cc, base_c) + add_c, 0), deaths = pmax(part(d1, dd, base_d) + add_d, 0), yll = pmax(part(y1, yy, base_y) + add_y, 0))]
+  # a figure set BELOW Consensus scales every yearly cell by the same ratio (subtracting an equal
+  # amount from each year would leave negative cells, and clipping those would inflate the total)
+  low <- function(p, base, add) fifelse(add < 0 & base > 0, p * pmax(base + add, 0) / base, p + add)
+  grid[, `:=`(cases = pmax(low(part(c1, cc, base_c), base_c, add_c), 0), deaths = pmax(part(d1, dd, base_d) + add_d, 0), yll = pmax(part(y1, yy, base_y) + add_y, 0))]
   # records for small-cell suppression: tracker records plus claims patients (split across years)
   grid[, records := as.integer(records + cl %/% ny + (match(Year, years) <= cl %% ny))]
   grid <- grid[records > 0 | cases > 0 | deaths > 0]

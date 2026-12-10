@@ -238,13 +238,33 @@ bod_classical <- function(rec, r, years) {
 }
 
 # --- 5. Bayesian model for one condition (cases + deaths -> all metrics) ----
+# Cases and deaths are adjusted BEFORE the Bayesian fit: in each county where triangulation
+# changed a figure (Cache/bayes_targets.rds, written by the dashboard), the yearly records are
+# rescaled to it, keeping their year and age mix (national mix where the county has none).
+bod_adjust_counts <- function(d, tg, col, n_years) {
+  tg <- tg[!is.na(tg[[col]]), ]
+  if (is.null(tg) || !nrow(tg)) return(d)
+  mix <- stats::ave(d$y, d$Year, d$age_band, FUN = sum)
+  if (!sum(mix)) mix <- d$population
+  for (i in seq_len(nrow(tg))) {
+    r <- which(d$ck == tg$ck[i]); if (!length(r)) next
+    w <- if (sum(d$y[r]) > 0) d$y[r] else mix[r]
+    x <- w / sum(w) * tg[[col]][i] * n_years
+    y <- floor(x); left <- round(sum(x)) - sum(y)          # whole numbers that keep the county total
+    if (left > 0) { j <- order(x - y, decreasing = TRUE)[seq_len(left)]; y[j] <- y[j] + 1 }
+    d$y[r] <- y
+  }
+  d
+}
 bod_dat <- function(cd, inp, side) {
   rec <- inp$morb_or_mort[[side]]
   rec <- rec[startsWith(rec$Final_Code, cd), ]
-  inp$grid |>
+  d <- inp$grid |>
     dplyr::left_join(rec |> dplyr::group_by(ck, Year, age_band) |>
                        dplyr::summarise(y = round(sum(w_case)), .groups = "drop"), by = c("ck", "Year", "age_band")) |>
     dplyr::mutate(y = tidyr::replace_na(y, 0), year_factor = factor(Year), log_pop = log(population))
+  d <- bod_adjust_counts(d, inp$target[inp$target$cond == cd, ], if (side == "morb") "cases" else "deaths", length(inp$years))
+  d
 }
 bod_fingerprint <- function(cd, inp, r, dw) {
   rlang::hash(list(bod_dat(cd, inp, "morb")[, c("ck", "Year", "age_band", "y")],
@@ -260,7 +280,7 @@ bod_bayes_one <- function(cd, inp, r, dw, n_samp = 500, min_deaths = 30) {
         hyper = list(prec = list(prior = "pc.prec", param = c(0.76, 0.01)),
                      phi  = list(prior = "pc",      param = c(0.5, 0.5))))
     fit <- tryCatch(INLA::inla(fml, family = "nbinomial", data = dat, offset = log_pop,
-                               control.fixed = list(mean = 0, prec = 1e-4, mean.intercept = 0, prec.intercept = 1e-4),
+                               control.fixed = list(mean = 0, prec = 1, mean.intercept = 0, prec.intercept = 1e-4),
                                control.predictor = list(compute = TRUE, link = 1),
                                control.compute = list(config = TRUE), num.threads = "1:1", verbose = FALSE),
                     error = function(e) NULL)
@@ -271,6 +291,9 @@ bod_bayes_one <- function(cd, inp, r, dw, n_samp = 500, min_deaths = 30) {
     # reject diverged fits: non-finite or implausibly far above the observed adjusted count
     if (!all(is.finite(tot)) || stats::quantile(tot, 0.975) > 50 * max(sum(dat$y) / length(years), 1)) {
       message("[bayes] ", cd, " ", side, ": diverged fit rejected"); return(NULL) }
+    fit_ratio <- stats::median(colSums(mat)) / max(sum(dat$y), 1)   # the fit must reproduce the counts it was given
+    if (fit_ratio < 0.8 || fit_ratio > 1.25) {
+      message("[bayes] ", cd, " ", side, ": fitted/observed ", round(fit_ratio, 2), ", rejected"); return(NULL) }
     list(dat = dat, mat = mat)
   }
   cs <- fit_side("morb"); ds <- fit_side("mort")
@@ -376,6 +399,8 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
   inp <- list(years = years, grid = grid,
               morb_or_mort = list(morb = dplyr::filter(rec_w, mode == "Morbidity"),
                                   mort = dplyr::filter(rec_w, mode == "Mortality")))
+  tg_file <- "Cache/bayes_targets.rds"
+  inp$target <- if (file.exists(tg_file)) as.data.frame(readRDS(tg_file)) else data.frame(cond = character(0), ck = character(0), cases = numeric(0), deaths = numeric(0))
   ncase <- table(inp$morb_or_mort$morb$cond)
   todo <- names(ncase)[ncase >= min_cases_bayes]
   if (!is.null(bayes_only)) todo <- intersect(todo, bayes_only)
@@ -395,7 +420,7 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
     if (!force && has_c && nrow(old) && file.exists(cell_file) &&
         identical(unique(old$fingerprint), bod_fingerprint(cd, inp_cd, r, dwv[[cd]]))) return(NULL)  # unchanged (national, county AND year-age cached)
     res <- tryCatch(bod_bayes_one(cd, inp_cd, r, dwv[[cd]]), error = function(e) { message("[bayes] ", cd, ": ", conditionMessage(e)); NULL })
-    if (is.null(res)) return(NULL)
+    if (is.null(res)) { unlink(cell_file); return(list(failed = cd)) }   # drop the stale fit: classical figures are used
     saveRDS(list(cond = cd, window = window, fingerprint = res$national$fingerprint[1], cells = res$cell), cell_file)
     list(nat = dplyr::mutate(res$national, cond = cd, window = window),
          cty = dplyr::mutate(res$county, cond = cd, window = window))
@@ -406,6 +431,8 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
     gl <- parallel::mclapply(chunk, fit_cd, mc.cores = workers, mc.preschedule = FALSE)
     gl <- gl[vapply(gl, function(z) is.list(z) || is.data.frame(z), TRUE)]
     adopt <- gl[vapply(gl, is.data.frame, TRUE)]; gl <- gl[vapply(gl, is.list, TRUE) & !vapply(gl, is.data.frame, TRUE)]
+    failed <- unlist(lapply(gl, `[[`, "failed"))
+    if (length(failed)) { cache <- cache[!(cache$cond %in% failed & cache$window == window), ]; ccache <- ccache[!(ccache$cond %in% failed & ccache$window == window), ] }
     got <- dplyr::bind_rows(c(lapply(gl, `[[`, "nat"), adopt)); gotc <- dplyr::bind_rows(lapply(gl, `[[`, "cty"))
     if (nrow(got)) cache <- dplyr::bind_rows(cache[!cache$cond %in% got$cond, ], got)
     if (nrow(gotc)) ccache <- dplyr::bind_rows(ccache[!(ccache$cond %in% gotc$cond & ccache$window == window), ], gotc)
@@ -427,7 +454,9 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
   m1 <- long_cl |> dplyr::filter(method == "M1_Facility", metric %in% c("cases", "deaths")) |>
     dplyr::select(cond, metric, m1 = estimate)
   chk <- long_b |> dplyr::filter(metric %in% c("cases", "deaths")) |> dplyr::left_join(m1, by = c("cond", "metric")) |>
-    dplyr::mutate(bad = is.na(upper) | upper > 50 * pmax(dplyr::coalesce(m1, 0), 1)) |>
+    dplyr::left_join(inp$target |> tidyr::pivot_longer(c(cases, deaths), names_to = "metric", values_to = "tg") |>
+      dplyr::group_by(cond, metric) |> dplyr::summarise(tg = sum(tg, na.rm = TRUE), .groups = "drop"), by = c("cond", "metric")) |>
+    dplyr::mutate(bad = is.na(upper) | upper > 50 * pmax(dplyr::coalesce(m1, 0), dplyr::coalesce(tg, 0), 1)) |>
     dplyr::filter(bad) |> dplyr::select(cond, metric)
   bad_cases  <- chk$cond[chk$metric == "cases"]
   bad_deaths <- chk$cond[chk$metric == "deaths"]

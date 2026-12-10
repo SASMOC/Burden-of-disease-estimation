@@ -100,6 +100,14 @@ svg.map path:hover{stroke:var(--ink);stroke-width:1.6} svg.map path.sel{stroke:v
 .ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-top:10px}.way{display:flex;gap:12px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;font:inherit;color:var(--ink)}.way:hover{border-color:var(--accent)}.way i{font-style:normal;width:32px;height:32px;flex:none;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-weight:700}.way span{flex:1;font-size:16px;color:var(--ink2)}.way span b{display:block;font-size:17px;color:var(--ink)}.way em{font-style:normal;color:var(--accent);font-size:23px}
 @media(max-width:560px){.ovh h2{font-size:30px}.mcards,.ways{grid-template-columns:1fr}}
 #fh_d{margin-bottom:14px}#fh_d>summary{cursor:pointer;font-weight:700;color:var(--accent);padding:6px 2px}table.t tr.tr-row.on td{background:var(--surface2);box-shadow:inset 0 -2px 0 var(--orange)}.doc h4{margin:14px 0 4px} .doc p,.doc li{color:var(--ink2);max-width:980px} footer{color:var(--muted);font-size:15px;text-align:center;padding:20px}
+/* filter panel as a left sidebar on wide screens */
+@media(min-width:900px){body{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto 1fr;align-content:start;min-height:100vh}
+body>header{grid-column:1/-1}
+body>.controls{grid-column:1;grid-row:2/span 2;align-self:start;width:300px;max-height:100vh;overflow-y:auto;border-bottom:0;border-right:1px solid var(--line);padding:14px}
+.controls .in{display:flex;flex-direction:column;gap:16px}
+body>nav.tabs{grid-column:2;width:100%;min-width:0}
+body>main{grid-column:2;width:100%;min-width:0}}
+#popb table.t th,#popb table.t td{white-space:normal;text-align:left;vertical-align:top}#popb table.t td:nth-child(n+2):last-child{text-align:right}
 </style>
 </head>
 <body>
@@ -112,8 +120,9 @@ svg.map path:hover{stroke:var(--ink);stroke-width:1.6} svg.map path.sel{stroke:v
 <div class="controls"><div class="in">
   <label class="f">Hierarchy cause<span class="fh">Select the disease or cause group in this hierarchy, from all conditions down to a single cause.</span><input type="text" id="causeIn" autocomplete="off" placeholder="Search cause hierarchy…"><div id="causeList"></div></label>
   <label class="f">ICD-11 Condition<span class="fh">Select one condition by typing its name or ICD-11 code; clear it to return to the cause.</span><input type="text" id="condIn" autocomplete="off" placeholder="Type a condition name or code…"><div id="condList" class="dd"></div></label>
-  <label class="f">Methods<span class="fh">Select how the records are turned into estimates; Consensus is the default.</span><select id="method"></select></label>
+  <label class="f">Methods<span class="fh">Select how the records are turned into estimates; Estimates from combined methods is the default.</span><select id="method"></select><button type="button" class="infob" data-pop="trisrc" style="margin-top:6px;align-self:flex-start">ⓘ Triangulated sources</button></label>
   <label class="f">Cause/condition metric<span class="fh">Select what to show: cases, deaths, YLL, YLD or DALYs, as numbers or per 100,000.</span><select id="metric"></select></label>
+  <label class="f">Year<span class="fh" id="yearnote"></span><select id="year"></select></label>
   <label class="f">Geographical Profile<span class="fh">Select Kenya or one of the 47 counties.</span><select id="county"></select></label>
 </div></div>
 
@@ -148,6 +157,7 @@ const METRICS = [
 ];
 const MET = Object.fromEntries(METRICS.map(m => [m.k, m]));
 const TOTPOP = CN.reduce((s, c) => s + c.pop, 0);
+const mlab = k => k === "Consensus" ? "Estimates from combined methods" : k.replace(/_/g, " ");
 const st = {node:"ALL", method:"Consensus", metric:"cases", county:-1, tab:"overview", scen:"trend", fm:"c", cmetric:"cases"};
 const $ = s => document.querySelector(s);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -173,7 +183,7 @@ function natv(node, method, mk) {
   const s = sum(b); return m.rate ? (s == null ? null : s / TOTPOP * 1e5) : s;
 }
 function val(node, method, mk, ci) { return ci < 0 ? natv(node, method, mk) : vec(node, method, mk)[ci] }
-function rng(node, mk, ci) {   // consensus bounds (min-max of adjusted methods)
+function rng(node, mk, ci) {   // combined bounds (min-max of adjusted methods)
   const m = MET[mk]; const e = D.est[node] && D.est[node].Consensus; if (!e) return [null, null];
   const lo = {c:"cl", d:"dl", a:"al"}[m.f], hi = {c:"ch", d:"dh", a:"ah"}[m.f]; if (!lo || !e[lo]) return [null, null];
   const sc = v => v == null ? null : (m.rate ? v / (ci < 0 ? TOTPOP : CN[ci].pop) * 1e5 : v);
@@ -183,6 +193,38 @@ function descendants(id) { const out = [id]; (KIDS[id] || []).forEach(k => out.p
 function syncHier() {      // the condition box lists only the conditions of the selected cause
   const nc = st.node === "ALL" ? D.cond.length : (s => D.cond.filter(c => s.has(c.unit)).length)(new Set(descendants(st.node)));
   if (!st.condSel) $("#condIn").placeholder = `${nc.toLocaleString()} conditions${st.node === "ALL" ? "" : " in " + NODES[st.node].name}: type a name or code…`;
+}
+// names the data behind "Triangulated" for the condition or cause on screen
+function triLabel() {
+  const f = MET[st.metric].f, keys = f === "a" ? ["sc", "sd"] : (f === "d" || f === "y") ? ["sd"] : ["sc"];
+  const units = st.node === "ALL" ? null : new Set(descendants(st.node));
+  const rows = st.condSel ? D.cond.filter(c => c.code === st.condSel) : D.cond.filter(c => !units || units.has(c.unit));
+  const found = new Set(); rows.forEach(c => keys.forEach(k => { if (c[k]) c[k].split(" + ").forEach(t => found.add(t)) }));
+  const order = ["KHIS aggregate", "Programme data (TB register)", "Programme data (national figure)", "SHA claims", "SHA utilisation", "KNBS vital statistics"];
+  const list = order.filter(t => found.has(t));
+  return "Triangulated (" + (list.length ? list.join(" + ") : "health records only") + ")";
+}
+const TRI_SOURCES = [
+  ["KHIS aggregate", "sc", "County totals reported in KHIS: diagnoses, programme or screening counts for the condition."],
+  ["Programme data (TB register)", "sc", "TB notifications; the TIBU register where the county has one."],
+  ["Programme data (national figure)", "sc", "A national figure (HIV, diabetes), shared to counties by programme counts."],
+  ["SHA claims", "sc", "Distinct patients in SHA claims, April to November 2025, not scaled up to a year."],
+  ["SHA utilisation", "sc", "Unique patients using services over 12 months."],
+  ["KNBS vital statistics", "sd", "Registered deaths by cause, adjusted for registration completeness. Cancer deaths are shared to cancer types by tracker deaths."]];
+function triPop(title) {
+  const units = st.node === "ALL" ? null : new Set(descendants(st.node));
+  const rows = st.condSel ? D.cond.filter(c => c.code === st.condSel) : D.cond.filter(c => !units || units.has(c.unit));
+  const what = st.condSel ? condLabel(rows[0]) : NODES[st.node].name;
+  const used = TRI_SOURCES.map(s => [s[0], s[1] === "sd" ? "Deaths" : "Cases", s[2], rows.filter(c => c[s[1]] && c[s[1]].split(" + ").includes(s[0])).length]).filter(s => s[3]);
+  let html = `<p><b>${what}</b></p>` + (used.length
+    ? `<table class="t"><thead><tr><th>Source</th><th>Used for</th><th>What it is</th><th>ICD-11 conditions</th></tr></thead><tbody>${used.map(s => `<tr><td><b>${s[0]}</b></td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3].toLocaleString()}</td></tr>`).join("")}</tbody></table>`
+    : "<p>No other source changes this selection: the figures are from health records only.</p>");
+  if (st.condSel && rows[0]) {
+    const r = rows[0], v = (j, i) => r.m[j][i] == null ? "-" : Math.round(r.m[j][i]).toLocaleString();
+    html += `<h4>Kenya, a year, by method</h4><table class="t"><thead><tr><th>Method</th><th>Cases</th><th>Deaths</th></tr></thead><tbody>${METHODS.map((m, i) => `<tr><td>${mlab(m)}</td><td>${v(0, i)}</td><td>${v(1, i)}</td></tr>`).join("")}</tbody></table>`;
+  }
+  html += "<p class=\"note\">The health-record estimate is kept where it is higher than a source, except where a programme count or national figure sets it. Unadjusted is always the tracker count.</p>";
+  POPS.trisrc = {title, html};
 }
 function ancestors(id) { const o = []; let n = NODES[id]; while (n) { o.unshift(n.id); n = n.parent ? NODES[n.parent] : null } return o }
 const cname = ci => ci < 0 ? "Kenya" : CN[ci].name;
@@ -227,14 +269,16 @@ function initControls() {
   $("#chips").innerHTML = popBtn("meta", "About the data", "About the data",
     `<table class="t"><tbody>${[["Updated", MT.updated], ["Window", MT.window], ["Records", MT.n_records.toLocaleString()], ["Latest record", MT.last_record],
       ["ICD-11 conditions", MT.n_conditions.toLocaleString()]].map(r => `<tr><td>${r[0]}</td><td><b>${r[1]}</b></td></tr>`).join("")}</tbody></table>`, "chip chipb");
-  $("#method").innerHTML = METHODS.map(m => `<option value="${m}">${m.replace(/_/g, " ")}${m === "Consensus" ? " (8th method)" : m === "Triangulated" ? " (raised to higher sources)" : ""}</option>`).join("");
+  $("#method").innerHTML = METHODS.map(m => `<option value="${m}">${mlab(m)}${m === "Consensus" ? " (8th method)" : m === "Triangulated" ? " (raised to higher sources)" : ""}</option>`).join("");
   $("#method").value = st.method;
   $("#metric").innerHTML = METRICS.map(m => `<option value="${m.k}">${m.label}</option>`).join("");
   $("#county").innerHTML = `<option value="-1">All Kenya</option>` + CN.map((c, i) => `<option value="${i}">${c.name}</option>`).join("");
   $("#method").onchange = e => { st.method = e.target.value; render() };
   $("#metric").onchange = e => { st.metric = e.target.value; render() };
   $("#county").onchange = e => { st.county = +e.target.value; render() };
-  const tabs = [["overview","Overview"],["home","Patient flow & hierarchy"],["cause","Cause summary"],["map","Map & counties"],["methods","Methods compared"],["cond","Conditions"],["fc","Forecast to " + MT.fyears[MT.fyears.length - 1]],["tri","Triangulation"],["doc","Methods & data"]];
+  $("#year").innerHTML = `<option value="0">All years (average)</option>` + WIN_YEARS.map(y => `<option value="${y}">${y}</option>`).join("");
+  $("#year").onchange = e => pickYear(e.target.value);
+  const tabs = [["overview","Overview"],["home","Patient flow & hierarchy"],["cause","Cause summary"],["map","Map & counties"],["methods","Methods compared"],["cond","Conditions"],["fc","Forecast to " + MT.fyears[MT.fyears.length - 1]],["tri","Triangulation"],["codem","Death model"],["doc","Methods & data"]];
   $("#tabs").innerHTML = tabs.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join("");
   $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) { st.tab = b.dataset.t; render() } };
   $("#theme").onclick = () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
@@ -270,17 +314,17 @@ function crumb() {
   if (n.dw_cov != null && (st.metric === "yld" || st.metric === "dalys" || st.metric === "dalyr") && n.dw_cov < 0.999)
     w.push(`<span class="tag warn">DALY/YLD partial: disability weights cover ${(n.dw_cov * 100).toFixed(0)}% of cases</span>`);
   if (st.method === "Bayesian" && n.bayes_cov != null && n.bayes_cov < 0.999)
-    w.push(`<span class="tag warn">Bayesian fit covers ${(n.bayes_cov * 100).toFixed(0)}% of cases; the rest uses the classical consensus</span>`);
+    w.push(`<span class="tag warn">Bayesian fit covers ${(n.bayes_cov * 100).toFixed(0)}% of cases; the rest uses the classical combined estimate</span>`);
   $("#crumb").innerHTML = ancestors(st.node).map(i => i === st.node ? `<b>${NODES[i].name}</b>` : `<a href="#" data-n="${i}" style="color:var(--accent)">${NODES[i].name}</a>`).join(" › ") + (st.condSel ? ` › <b>${condLabel(D.cond.find(c => c.code === st.condSel))}</b>` : "") +
-    ` · ${cname(st.county)} · ${st.method.replace(/_/g, " ")} · ${m.label} ${w.join(" ")}`;
+    ` · ${cname(st.county)} · ${mlab(st.method)} · ${m.label} ${w.join(" ")}`;
   $("#crumb").querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault(); st.node = a.dataset.n; $("#causeIn").value = NODES[st.node].name; render() });
 }
 function kpi(l, v, r) { return `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="r">${r || "&nbsp;"}</div></div>` }
-function rangeTxt(node, mk, ci) { const [lo, hi] = rng(node, mk, ci); return lo == null ? "" : `consensus range ${fmt(lo, MET[mk].rate)} – ${fmt(hi, MET[mk].rate)}` }
+function rangeTxt(node, mk, ci) { const [lo, hi] = rng(node, mk, ci); return lo == null ? "" : `combined-methods range ${fmt(lo, MET[mk].rate)} – ${fmt(hi, MET[mk].rate)}` }
 
 /* ---------- Cause summary: follows the cause or condition, method, metric and county ---------- */
 function vCause(el) {
-  const n = st.node, ci = st.county, M = st.method, mk = st.metric, S = methodSource(n, st.condSel), r = S.cond, short = m => m.replace(/_/g, " ");
+  const n = st.node, ci = st.county, M = st.method, mk = st.metric, S = methodSource(n, st.condSel), r = S.cond, short = m => mlab(m);
   const rate = MET[mk].rate, ADJ = ["M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6"];
   st.kview = st.kview || "bar"; st.kscope = st.kscope || "top"; st.tview = st.tview || "bar"; st.tscope = st.tscope || "top";
   const notesHtml = methodNoteList(S, n, ci), notes = notesHtml.map(plainText), meta = methodMeta(S, ci);
@@ -319,7 +363,7 @@ function vCause(el) {
   }
   function bdraw() {
     const d = bdata(), box = $("#cbbody");
-    if (!d.rows.length) box.innerHTML = `<p class="note">No ${MET[mk].label.toLowerCase()} for this selection under ${short(M)}${ci >= 0 ? " in " + cname(ci) : ""}${r ? " (county values are held only for conditions with at least 10 consensus cases a year)" : ""}.</p>`;
+    if (!d.rows.length) box.innerHTML = `<p class="note">No ${MET[mk].label.toLowerCase()} for this selection under ${short(M)}${ci >= 0 ? " in " + cname(ci) : ""}${r ? " (county values are held only for conditions with at least 10 cases (combined methods) a year)" : ""}.</p>`;
     else if (st.kview === "table") {
       box.innerHTML = `<div class="scroll" style="max-height:520px"><table class="t" id="cbtab"><thead><tr>${d.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
         d.rows.map((x, k) => `<tr class="tr-row" data-k="${k}" style="${k === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.head.map((_, j) => `<td>${d.cell(x, j)}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>";
@@ -348,7 +392,7 @@ function vCause(el) {
   }
   function tdraw() {
     const d = tdata(), box = $("#tcbody");
-    if (!d.rows.length) box.innerHTML = `<p class="note">No county values for ${S.label} and this metric${r ? " (county values are held only for conditions with at least 10 consensus cases a year)" : ""}.</p>`;
+    if (!d.rows.length) box.innerHTML = `<p class="note">No county values for ${S.label} and this metric${r ? " (county values are held only for conditions with at least 10 cases (combined methods) a year)" : ""}.</p>`;
     else if (st.tview === "table") {
       box.innerHTML = `<div class="scroll" style="max-height:520px"><table class="t" id="tctab"><thead><tr>${d.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
         d.rows.map((x, k) => `<tr class="tr-row" data-i="${d.order[k]}" style="${k === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.head.map((_, j) => `<td>${d.cell(x, j)}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>";
@@ -395,20 +439,20 @@ function methodsDots(id, n, ci, S) {
   S = S || methodSource(n, null);
   const rows = METHODS.map(m => ({m, v:S.v(m, st.metric, ci)})).filter(o => o.v != null);
   if (!rows.length) { $("#" + id).innerHTML = `<p class="note">${MET[st.metric].label} cannot be computed for ${S.label}${ci < 0 ? "" : " in " + cname(ci)}.</p>`; return }
-  const traces = rows.map(o => ({type:"bar", x:[o.v], y:[o.m.replace(/_/g, " ")], orientation:"h", marker:{color:mcol(o.m), opacity:o.m === st.method ? 1 : 0.6}, showlegend:false,
-    hovertemplate:o.m.replace(/_/g, " ") + "<br>%{x:" + (MET[st.metric].rate ? ",.1f" : ",.0f") + "}<extra></extra>"}));
+  const traces = rows.map(o => ({type:"bar", x:[o.v], y:[mlab(o.m)], orientation:"h", marker:{color:mcol(o.m), opacity:o.m === st.method ? 1 : 0.6}, showlegend:false,
+    hovertemplate:mlab(o.m) + "<br>%{x:" + (MET[st.metric].rate ? ",.1f" : ",.0f") + "}<extra></extra>"}));
   const rate = MET[st.metric].rate;
   traces.forEach((t, i) => Object.assign(t, {text:[fmt(rows[i].v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false}));
   (S.cond ? [] : ihmeRows(n, ci, st.metric)).forEach(o => traces.push({type:"bar", orientation:"h", x:[o.v], y:[o.label], showlegend:false, text:[fmt(o.v, rate)], textposition:"auto", insidetextanchor:"start", cliponaxis:false,
     marker:{color:css("--m-IHME"), pattern:{shape:"/", solidity:0.25}}, error_x:{type:"data", symmetric:false, array:[Math.max(o.hi - o.v, 0)], arrayminus:[Math.max(o.v - o.lo, 0)], color:css("--ink2"), thickness:1.2},
     hovertemplate:o.label + "<br>" + fmt(o.v, rate) + " (95% interval " + fmt(o.lo, rate) + " to " + fmt(o.hi, rate) + ")<extra></extra>"}));
   const [lo, hi] = S.range(st.metric, ci);
-  if (lo != null) traces.push({type:"scatter", mode:"lines", x:[lo, hi], y:["Consensus","Consensus"], line:{color:css("--orange"), width:3}, name:"Adjusted-method range", hoverinfo:"skip"});
+  if (lo != null) traces.push({type:"scatter", mode:"lines", x:[lo, hi], y:["Estimates from combined methods","Estimates from combined methods"], line:{color:css("--orange"), width:3}, name:"Adjusted-method range", hoverinfo:"skip"});
   plot(id, traces, {margin:{l:130, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}, barmode:"overlay", showlegend:lo != null, legend:{orientation:"h", y:-0.22}});
 }
 
 function vMap(el) {
-  const n = st.node, M = st.method, mk = st.metric, ci = st.county, S = methodSource(n, st.condSel), rate = MET[mk].rate, short = m => m.replace(/_/g, " ");
+  const n = st.node, M = st.method, mk = st.metric, ci = st.county, S = methodSource(n, st.condSel), rate = MET[mk].rate, short = m => mlab(m);
   const v = S.vec(M, mk), vals = v.filter(x => x != null), lo = vals.length ? Math.min(...vals) : null, hi = vals.length ? Math.max(...vals) : null;
   const rank = [...v.keys()].filter(i => v[i] != null).sort((a, b) => v[b] - v[a]); const rk = {}; rank.forEach((i, r) => rk[i] = r + 1);
   const fillOf = i => { const x = v[i], t = x == null || hi === lo ? 0 : (x - lo) / (hi - lo); return x == null ? css("--surface2") : seqColor(0.08 + 0.92 * t) };
@@ -417,7 +461,7 @@ function vMap(el) {
     `Rank 1 is the county with the highest ${MET[mk].label.toLowerCase()} among the ${rank.length} counties with a value. The selected county is outlined on the map and highlighted in the table and graph.`,
     "4+ ANC visits and facility delivery are county survey estimates from KDHS 2022 and mini-KDHS 2025-26 (share of women with a recent live birth). Mean years of education: KDHS 2022. Fully vaccinated 12-23 months: mini-KDHS 2025-26. Survey figures do not change with the condition, method or metric.",
     L[L.length - 1]];
-  const noVals = `<p class="note">No county values for ${S.label} with ${short(M)} and ${MET[mk].label.toLowerCase()}${S.cond ? ". County values are held only for conditions with at least 10 consensus cases a year" : ""}.</p>`;
+  const noVals = `<p class="note">No county values for ${S.label} with ${short(M)} and ${MET[mk].label.toLowerCase()}${S.cond ? ". County values are held only for conditions with at least 10 cases (combined methods) a year" : ""}.</p>`;
   st.cview = st.cview || "table";
   el.innerHTML = `<div class="grid g21"><div class="card"><h3>County map — ${MET[mk].label}</h3><div class="sub">${S.label} · ${short(M)} · hover for detail, click to select</div>
     ${vbar("mp", "<b>View and download.</b> Download this map as an image (PNG, JPEG, SVG) or a PDF, or its county values as data (CSV, Excel, XML, JSON).")}
@@ -527,19 +571,19 @@ function methodSource(n, code) {
 }
 function methodNoteList(S, n, ci) {
   const r = S.cond, N = NODES[n], out = [];
-  if (r) out.push(`Values are for the single ICD-11 code ${r.code}. County values are held in the dashboard only for conditions with at least 10 consensus cases a year; others show “–” at county level.`);
+  if (r) out.push(`Values are for the single ICD-11 code ${r.code}. County values are held in the dashboard only for conditions with at least 10 cases (combined methods) a year; others show “–” at county level.`);
   else if (n === "ALL") out.push(`<b>All conditions (tracker-recorded)</b> adds up every ICD-11 condition recorded in the KHIS Tracker M&amp;M module over ${MT.window}. Conditions never recorded in the tracker are not included, so these totals are not all-cause burden for Kenya.`);
   else out.push(`Values add up all ICD-11 conditions mapped to ${N.name} and its sub-causes.`);
   out.push(`Counts are annual averages over ${MT.window}. Rates are per 100,000 KNBS projected population${ci < 0 ? " for Kenya" : " of " + cname(ci)}.`);
   const dw = r ? (r.dw == null ? "This condition has no disability weight, so YLD and DALYs cannot be computed." : null)
                : (N.dw_cov != null && N.dw_cov < 0.999 ? `YLD and DALYs are partial: disability weights cover ${(N.dw_cov * 100).toFixed(0)}% of cases in this selection.` : null);
   out.push(dw || "YLD and DALYs exist only for conditions with a disability weight.");
-  out.push("Unadjusted is the raw tracker count. M1-M5 correct for facility reporting using different weights (facility reporting rate, catchment population, bed capacity, level 4-6 facilities, MOH 718 reporting rate). Consensus is the median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 MOH 718 is shown on its own and is not part of Consensus.");
-  const bc = r ? (r.bay ? null : "No usable Bayesian fit for this condition: the Bayesian row at county level uses the classical consensus.")
-               : (N.bayes_cov != null && N.bayes_cov < 0.999 ? `The Bayesian (INLA BYM2) fit covers ${(N.bayes_cov * 100).toFixed(0)}% of cases; the rest uses the classical consensus.` : null);
+  out.push("Unadjusted is the raw tracker count. Where another source changes the case count (programme data, KHIS aggregates, SHA claims or service utilisation) or the vital statistics change the deaths, the adjusted methods show the Triangulated figure; the Bayesian model is fitted on those adjusted figures. The methods therefore agree by construction there, which is not independent confirmation. M1-M5 correct for facility reporting using different weights (facility reporting rate, catchment population, bed capacity, level 4-6 facilities, MOH 718 reporting rate). Estimates from combined methods is the median of M1, M2, M3 and M1b. M5 MOH 718 is shown on its own and is not part of Estimates from combined methods.");
+  const bc = r ? (r.bay ? null : "No usable Bayesian fit for this condition: the Bayesian row at county level uses the classical combined estimate.")
+               : (N.bayes_cov != null && N.bayes_cov < 0.999 ? `The Bayesian (INLA BYM2) fit covers ${(N.bayes_cov * 100).toFixed(0)}% of cases; the rest uses the classical combined estimate.` : null);
   out.push(bc || "Bayesian is the INLA BYM2 spatial model.");
-  out.push("Triangulated is Consensus raised wherever utilisation, SHA claims, programme or registered-death data are higher. Claims cover April to November 2025 and include check-ups and screening.");
-  out.push("Low and High: on the Consensus row, the lowest and highest adjusted method (the range of the Consensus); on IHME rows, the IHME 95% interval. IHME figures are for comparison only and do not change any estimate. “% of Consensus” is each value as a percentage of the Consensus value.");
+  out.push("Triangulated is Estimates from combined methods raised wherever utilisation, SHA claims, programme or registered-death data are higher. Claims cover April to November 2025 and include check-ups and screening.");
+  out.push("Low and High: on the combined-methods row, the lowest and highest adjusted method (the range of the Estimates from combined methods); on IHME rows, the IHME 95% interval. IHME figures are for comparison only and do not change any estimate. “% of combined estimate” is each value as a percentage of the Estimates from combined methods value.");
   out.push("“–” means not computable or no data. The selected method and metric are highlighted; change Method, Metric or County above to update this panel.");
   return out;
 }
@@ -679,21 +723,21 @@ const notesOl = list => `<div style="margin-top:10px">${popBtn("notes" + (++note
   `<ol class="note" style="margin:0 0 0 18px;padding:0;color:var(--ink2)">${list.map(t => `<li style="margin-bottom:6px">${t}</li>`).join("")}</ol>`)}</div>`;
 notesOl.n = 0;
 const METHOD_TEXT = {Unadjusted:"the raw tracker count, with no correction for reporting", M1_Facility:"tracker counts corrected for the facility reporting rate", M2_Catchment:"tracker counts corrected using catchment population",
-  M3_BedCapacity:"tracker counts corrected using bed capacity", M1b_Level4_6:"tracker counts corrected using level 4-6 facilities", M5_MOH718:"tracker counts corrected using the MOH 718 reporting rate (not part of Consensus)",
-  Bayesian:"the INLA BYM2 spatial model; where no model was fitted, the classical consensus", Consensus:"the median of M1, M2, M3, M1b and, where fitted, Bayesian",
-  Triangulated:"Consensus raised wherever utilisation, SHA claims, programme or registered-death data are higher (claims cover April to November 2025)"};
-const methodMeta = (S, ci) => [["Selection", S.label], ["Place", cname(ci)], ["Method", st.method.replace(/_/g, " ")], ["Metric", MET[st.metric].label], ["Window", MT.window], ["Generated", MT.updated]];
+  M3_BedCapacity:"tracker counts corrected using bed capacity", M1b_Level4_6:"tracker counts corrected using level 4-6 facilities", M5_MOH718:"tracker counts corrected using the MOH 718 reporting rate (not part of Estimates from combined methods)",
+  Bayesian:"the INLA BYM2 spatial model; where no model was fitted, the classical combined estimate", Consensus:"the median of M1, M2, M3 and M1b, with Triangulated figures where another source changes them",
+  Triangulated:"Estimates from combined methods raised wherever utilisation, SHA claims, programme or registered-death data are higher (claims cover April to November 2025)"};
+const methodMeta = (S, ci) => [["Selection", S.label], ["Place", cname(ci)], ["Method", mlab(st.method)], ["Metric", MET[st.metric].label], ["Window", MT.window], ["Generated", MT.updated]];
 
 /* ---------- Methods compared: one panel, graph or table, selected metric or all metrics ---------- */
 function vMethods(el) {
-  const n = st.node, ci = st.county, mk = st.metric, S = methodSource(n, st.condSel), short = m => m.replace(/_/g, " ");
+  const n = st.node, ci = st.county, mk = st.metric, S = methodSource(n, st.condSel), short = m => mlab(m);
   st.mview = st.mview || "bar"; st.mscope = st.mscope || "one";
   const notesHtml = methodNoteList(S, n, ci);
   el.innerHTML = `<div class="card" id="mcard"><h3 id="mtitle"></h3><div class="sub" id="msub"></div>
     ${vbar("mv", "<b>View and download.</b> Compare the methods as a graph or a table, for the selected metric or all metrics. Download the numbers (CSV, Excel, XML, JSON) or this view (PDF, PNG, JPEG).",
       [{id:"sgscope", key:"mscope", opts:[["one", MET[mk].label], ["all", "All metrics"]]}, {id:"sgview", key:"mview", opts:[["bar", "Graph"], ["table", "Table"]]}])}
     <div id="mbody"></div>${notesOl(notesHtml)}</div>
-    <div class="card" style="margin-top:14px"><h3>County spread across methods — ${MET[mk].label}</h3><div class="sub">Each dot is one method for ${S.label}; top 30 counties by Consensus</div><div id="p_sp" class="plot tall"></div></div>`;
+    <div class="card" style="margin-top:14px"><h3>County spread across methods — ${MET[mk].label}</h3><div class="sub">Each dot is one method for ${S.label}; top 30 counties by Estimates from combined methods</div><div id="p_sp" class="plot tall"></div></div>`;
 
   // the numbers behind the panel; the same rows feed the table, the graph and every download
   function data() {
@@ -706,13 +750,13 @@ function vMethods(el) {
     const rate = MET[mk].rate, [lo, hi] = S.range(mk, ci), pct = x => x == null || !cons ? null : 100 * x / cons;
     const rows = METHODS.map(m => { const x = S.v(m, mk, ci); return [short(m), x, m === "Consensus" ? lo : null, m === "Consensus" ? hi : null, pct(x)] });
     (S.cond ? [] : ihmeRows(n, ci, mk)).forEach(o => rows.push([o.label + " (comparison only)", o.v, o.lo, o.hi, pct(o.v)]));
-    return Object.assign(base, {title:`Estimate by method — ${MET[mk].label}`, head:["Method", MET[mk].label, "Low", "High", "% of Consensus"], keys:["method", mk, "low", "high", "pct_of_consensus"], rows, hiCol:1,
+    return Object.assign(base, {title:`Estimate by method — ${MET[mk].label}`, head:["Method", MET[mk].label, "Low", "High", "% of combined estimate"], keys:["method", mk, "low", "high", "pct_of_combined"], rows, hiCol:1,
       cell:(r, j) => j === 0 ? r[0] : j === 4 ? (r[4] == null ? "–" : r[4].toFixed(0) + "%") : fmt(r[j], rate)});
   }
   function draw() {
     const d = data(), box = $("#mbody");
     $("#mtitle").textContent = d.title;
-    $("#msub").textContent = `${S.label} · ${cname(ci)} · ${short(st.method)} highlighted` + (st.mscope === "one" && st.mview === "bar" && !S.cond ? " · orange line = range of the Consensus (lowest to highest adjusted method)" : "");
+    $("#msub").textContent = `${S.label} · ${cname(ci)} · ${short(st.method)} highlighted` + (st.mscope === "one" && st.mview === "bar" && !S.cond ? " · orange line = range of the Estimates from combined methods (lowest to highest adjusted method)" : "");
     if (st.mview === "table") {
       box.innerHTML = `<div class="scroll"><table class="t"><thead><tr>${d.head.map((h, j) => `<th style="${j === d.hiCol ? "background:var(--surface2)" : ""}">${h.replace(" per year", "").replace(" per 100,000", "/100k")}</th>`).join("")}</tr></thead><tbody>` +
         d.rows.map((r, i) => `<tr style="${i === d.hiRow ? "font-weight:700;background:var(--surface2)" : ""}">${d.head.map((_, j) => `<td style="${j === d.hiCol ? "font-weight:700" : ""}">${j === 0 && i < METHODS.length ? `<span class="methodchip"><i style="background:${mcol(METHODS[i])}"></i>${r[0]}</span>` : d.cell(r, j)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>`;
@@ -739,7 +783,7 @@ function vMethods(el) {
   draw();
   if (!S.cond) ihmeCompare(el, n, ci);
   const cons = S.vec("Consensus", mk); const ord = [...cons.keys()].filter(i => cons[i] != null).sort((a, b) => cons[b] - cons[a]).slice(0, 30);
-  if (!ord.length) { $("#p_sp").innerHTML = `<p class="note">No county values for ${S.label} and this metric${S.cond ? " (county values are held only for conditions with at least 10 consensus cases a year)" : ""}.</p>`; return }
+  if (!ord.length) { $("#p_sp").innerHTML = `<p class="note">No county values for ${S.label} and this metric${S.cond ? " (county values are held only for conditions with at least 10 cases (combined methods) a year)" : ""}.</p>`; return }
   plot("p_sp", METHODS.map(m => { const vv = S.vec(m, mk); return {type:"scatter", mode:"markers", name:short(m), x:ord.map(i => CN[i].name), y:ord.map(i => vv[i]),
     marker:{color:mcol(m), size:m === st.method ? 11 : m === "Consensus" ? 10 : 8, symbol:m === "Consensus" ? "diamond" : "circle", opacity:m === st.method ? 1 : 0.7, line:{width:1.5, color:css("--surface")}}, hovertemplate:"%{x}<br>" + short(m) + ": %{y:" + (MET[mk].rate ? ",.1f" : ",.0f") + "}<extra></extra>"} }),
     {margin:{l:64, r:12, t:6, b:96}, xaxis:{tickangle:-45}, yaxis:{type:cmpLog() ? "log" : "linear"}});
@@ -753,10 +797,10 @@ function ihmeCompare(el, n, ci) {
   const labels = (IHME_FOR[mk] || []).map(x => x[2]);
   const hasCancer = ids.some(id => !I.causes[id]);
   if (hasCancer && !labels.includes("IHME incidence 2023") && (mk === "cases" || mk === "prev")) labels.push("IHME incidence 2023");
-  const short = m => m.replace(/_/g, " ");
+  const short = m => mlab(m);
   const body = ids.map(id => { const ir = ihmeRows(id, ci, mk), at = l => ir.find(o => o.label === l), cons = val(id, "Consensus", mk, ci);
     return `<tr class="tr-row${id === n ? " on" : ""}" data-ih="${id}"><td>${NODES[id].name}</td>${METHODS.map(m => `<td>${fmt(val(id, m, mk, ci), rate)}</td>`).join("")}` +
-      labels.map(l => { const o = at(l); return `<td style="background:var(--surface2)"><b>${o ? fmt(o.v, rate) : "–"}</b>${o && o.v > 0 && cons != null ? `<br><small>Consensus is ${Math.round(cons / o.v * 100).toLocaleString()}%</small>` : ""}</td>` }).join("") + "</tr>" }).join("");
+      labels.map(l => { const o = at(l); return `<td style="background:var(--surface2)"><b>${o ? fmt(o.v, rate) : "–"}</b>${o && o.v > 0 && cons != null ? `<br><small>Estimates from combined methods is ${Math.round(cons / o.v * 100).toLocaleString()}%</small>` : ""}</td>` }).join("") + "</tr>" }).join("");
   const box = document.createElement("div"); box.className = "card"; box.style.marginTop = "14px"; box.id = "ihme_card";
   box.innerHTML = `<h3>All methods beside IHME: ${MET[mk].label}</h3><div class="sub">${cname(ci)} · causes the IHME extract covers · click a row to compare that cause in the chart above</div>` +
     (here ? "" : `<p class="note"><b>No IHME figure for ${NODES[n].name}</b> with this metric. Click a cause below.</p>`) +
@@ -775,7 +819,7 @@ function vFlowHier(el) {
 function vHier(el) {
   const M = st.method, ci = st.county;
   const cols = ["cases","deaths","dalys","prev","mort"];
-  el.innerHTML = `<div class="card"><h3>Kenya Burden of Diseases cause hierarchy (draft crosswalk)</h3><div class="sub">Every ICD-11 condition rolls up to its most specific cause and then through each parent level. Parents are sums of their children. ${cname(ci)} · ${M.replace(/_/g, " ")}. Click ▸ to expand. Click a name to update the patient flow below.</div>
+  el.innerHTML = `<div class="card"><h3>Kenya Burden of Diseases cause hierarchy (draft crosswalk)</h3><div class="sub">Every ICD-11 condition rolls up to its most specific cause and then through each parent level. Parents are sums of their children. ${cname(ci)} · ${mlab(M)}. Click ▸ to expand. Click a name to update the patient flow below.</div>
     <div class="scroll" id="hscroll" style="max-height:360px"><table class="t" id="htab"><thead><tr><th>Cause</th>${cols.map(k => `<th>${MET[k].label.replace(" per year", "").replace(" per 100,000", "/100k")}</th>`).join("")}<th>Share of all cases</th></tr></thead><tbody></tbody></table></div></div>`;
   const open = HOPEN, tb = $("#htab tbody"), tot = val("ALL", M, "cases", ci);
   function rows(id, d, out) { const n = NODES[id]; const has = KIDS[id] && KIDS[id].length;
@@ -794,7 +838,7 @@ function vCond(el) {
   const units = new Set(descendants(st.node)); const rows = D.cond.filter(c => units.has(c.unit));
   el.innerHTML = `<div id="cdetail"></div><div class="card"><h3>ICD-11 conditions in ${NODES[st.node].name}</h3><div class="sub">National annual cases by method; the selected method is highlighted. ${rows.length} conditions (top 400 shown; filter to find any). <b>Click a condition</b> for all metrics, counties and linked data sources.</div>
     <input type="text" id="cq" placeholder="Filter by code or name…" style="max-width:340px;margin-bottom:8px">
-    <div class="scroll"><table class="t" id="cdt"><thead><tr><th>Condition</th><th>Code</th>${METHODS.map(m => `<th>${m.replace(/_/g, " ")}</th>`).join("")}<th>Deaths (cons.)</th><th>DALYs (cons.)</th></tr></thead><tbody></tbody></table></div></div>`;
+    <div class="scroll"><table class="t" id="cdt"><thead><tr><th>Condition</th><th>Code</th>${METHODS.map(m => `<th>${mlab(m)}</th>`).join("")}<th>Deaths (comb.)</th><th>DALYs (comb.)</th></tr></thead><tbody></tbody></table></div></div>`;
   const mi = METHODS.indexOf(st.method);
   function draw(q) { q = (q || "").toLowerCase();
     $("#cdt tbody").innerHTML = rows.filter(r => !q || (r.name || "").toLowerCase().includes(q) || r.code.toLowerCase().includes(q)).sort((a, b) => (b.c[7] || 0) - (a.c[7] || 0)).slice(0, 400)
@@ -816,7 +860,7 @@ function condDetail(code) {
   const r = D.cond.find(c => c.code === code); if (!r || !units_has(r.unit)) return;
   const ML = ["Cases", "Deaths", "YLL", "YLD", "DALYs"], NP = Object.values(D.avgpop).reduce((a, b) => a + b, 0);
   const ci = st.county, mi = METHODS.indexOf(st.method), mt = MET[st.metric], j = ["c","d","y","l","a"].indexOf(mt.f);
-  const place = ci < 0 ? "Kenya" : CN[ci].name, mname = st.method.replace(/_/g, " ");
+  const place = ci < 0 ? "Kenya" : CN[ci].name, mname = mlab(st.method);
   // values of the 5 count metrics for one method in one place (ci < 0 = national)
   const vals = (m, i) => i < 0 ? ML.map((_, k) => r.m[k][m]) : ML.map((_, k) => r.km && r.km[m][k] ? r.km[m][k][i] : null);
   const popOf = i => i < 0 ? NP : D.avgpop[CN[i].ck];
@@ -829,23 +873,23 @@ function condDetail(code) {
   const K = D.knbs && D.knbs.nodes ? D.knbs.nodes[r.unit] : null, X = D.ext[r.unit];
   const src = [
     ["Cause (hierarchy)", NODES[r.unit] ? NODES[r.unit].path : "Unmapped"],
-    ["Bayesian county model", r.bay ? "Fitted for this condition" : "No usable fit (too few cases, rejected or not yet run); the Bayesian row at county level uses the classical consensus"],
+    ["Bayesian county model", r.bay ? "Fitted for this condition" : "No usable fit (too few cases, rejected or not yet run); the Bayesian row at county level uses the classical combined estimate"],
     ["Disability weight", r.dw == null ? "None available, so YLD and DALYs cannot be computed" : r.dw],
     ["SHA claims, patients per year (floor)", r.claims == null ? "No match for this code" : fmt(r.claims)],
     ["Service utilisation, patients per year (floor)", r.util == null ? "No match for this code" : fmt(r.util)],
     ["KNBS registered deaths per year (cause level)", K ? `${fmt(K.raw)} registered; ${fmt(K.adj)} adjusted for completeness. Covers the whole cause, not this code alone` : "No KNBS label maps to this cause"],
     ["Programme data (cause level)", X ? X.label : "None for this cause"]];
   $("#cdetail").innerHTML = `<div class="card" style="margin-bottom:14px"><h3>${condLabel(r)}</h3><div class="sub">${place} · ${mname} method · annual averages over ${MT.window}. Change Method, Metric or County above. “–” means not computable. <a href="#" id="cclear">Clear condition</a></div>
-    ${ci >= 0 && noCty ? `<p class="note">County results are only held in the dashboard for conditions with at least 10 consensus cases a year. See Outputs/bod_condition_county_all_metrics.parquet.</p>` : ""}
+    ${ci >= 0 && noCty ? `<p class="note">County results are only held in the dashboard for conditions with at least 10 cases (combined methods) a year. See Outputs/bod_condition_county_all_metrics.parquet.</p>` : ""}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">${[["Cases", fmt(sel[0])], ["Deaths", fmt(sel[1])], ["YLL", fmt(sel[2])], ["YLD", fmt(sel[3])], ["DALYs", fmt(sel[4])], ["Prevalence /100k", rf(rate(sel[0], p))], ["Mortality /100k", rf(rate(sel[1], p))], ["DALY rate /100k", rf(rate(sel[4], p))]].map(a => kpi(a[0], a[1], "")).join("")}</div>
     <div class="grid g2"><div><h4>${mt.label}: the eight methods, ${place}</h4><div id="p_cm" class="plot"></div></div>
     <div><h4>${mt.label}: counties, ${mname}</h4><div id="p_ck" class="plot"></div></div></div>
-    <h4>All methods, ${place}</h4><div class="scroll"><table class="t"><thead><tr><th>Method</th>${head}</tr></thead><tbody>${METHODS.map((m, i) => line(m.replace(/_/g, " "), vals(i, ci), p, i === mi)).join("")}</tbody></table></div>
-    <h4>All counties, ${mname}</h4>${noCty ? `<p class="note">Fewer than 10 consensus cases a year nationally.</p>` : `<div class="scroll"><table class="t" id="cdk"><thead><tr><th>County</th>${head}</tr></thead><tbody>${CN.map((c, i) => line(c.name, vals(mi, i), D.avgpop[c.ck], i === ci)).join("")}</tbody></table></div>`}
+    <h4>All methods, ${place}</h4><div class="scroll"><table class="t"><thead><tr><th>Method</th>${head}</tr></thead><tbody>${METHODS.map((m, i) => line(mlab(m), vals(i, ci), p, i === mi)).join("")}</tbody></table></div>
+    <h4>All counties, ${mname}</h4>${noCty ? `<p class="note">Fewer than 10 cases (combined methods) a year nationally.</p>` : `<div class="scroll"><table class="t" id="cdk"><thead><tr><th>County</th>${head}</tr></thead><tbody>${CN.map((c, i) => line(c.name, vals(mi, i), D.avgpop[c.ck], i === ci)).join("")}</tbody></table></div>`}
     <h4>Linked data sources</h4><table class="t"><tbody>${src.map(s => `<tr><td>${s[0]}</td><td style="text-align:left;white-space:normal">${s[1]}</td></tr>`).join("")}</tbody></table></div>`;
   $("#cclear").onclick = e => { e.preventDefault(); pickCond("") };
   const byM = METHODS.map((m, i) => pick(vals(i, ci), p));
-  if (byM.some(v => v != null)) plot("p_cm", [{type:"bar", orientation:"h", y:METHODS.map(m => m.replace(/_/g, " ")), x:byM, marker:{color:METHODS.map(m => mcol(m)), opacity:METHODS.map((_, i) => i === mi ? 1 : 0.55)}, hovertemplate:"%{y}<br>%{x:" + (mt.rate ? ",.1f" : ",.0f") + "}<extra></extra>"}], {margin:{l:110, r:12, t:6, b:36}, yaxis:{autorange:"reversed"}});
+  if (byM.some(v => v != null)) plot("p_cm", [{type:"bar", orientation:"h", y:METHODS.map(m => mlab(m)), x:byM, marker:{color:METHODS.map(m => mcol(m)), opacity:METHODS.map((_, i) => i === mi ? 1 : 0.55)}, hovertemplate:"%{y}<br>%{x:" + (mt.rate ? ",.1f" : ",.0f") + "}<extra></extra>"}], {margin:{l:110, r:12, t:6, b:36}, yaxis:{autorange:"reversed"}});
   else $("#p_cm").innerHTML = `<p class="note">${mt.label} cannot be computed for this condition.</p>`;
   const byC = noCty ? [] : CN.map((c, i) => ({n:c.name, i, v:pick(vals(mi, i), D.avgpop[c.ck])})).filter(o => o.v != null).sort((a, b) => b.v - a.v);
   if (byC.length) plot("p_ck", [{type:"bar", x:byC.map(o => o.n), y:byC.map(o => o.v), marker:{color:byC.map(o => o.i === ci ? css("--orange") : css("--blue"))}, hovertemplate:"%{x}<br>%{y:" + (mt.rate ? ",.1f" : ",.0f") + "}<extra></extra>"}], {margin:{l:55, r:8, t:6, b:100}, xaxis:{tickangle:-60, tickfont:{size:12}}});
@@ -963,7 +1007,15 @@ function vHome(el) {
       kpi("Receives the most", A.diff ? CN[recv].name : "–", A.diff ? A.inn[recv].toLocaleString() + " from other counties" : ""), kpi("Sends the most", A.diff ? CN[send].name : "–", A.diff ? A.out[send].toLocaleString() + " residents treated elsewhere" : "")].join("")}</div>
     <div class="card" style="margin-top:14px"><h3>Patient flow between counties${ci >= 0 ? " — " + CN[ci].name : ""}</h3>
       <div class="sub">${ci >= 0 ? `<b style="color:var(--orange)">Orange</b>: residents of ${CN[ci].name} treated elsewhere. <b style="color:var(--blue)">Blue</b>: patients coming into ${CN[ci].name}. Each arrow points from the home county to the county of treatment.` : "Each arrow starts flat at the county of residence (<b>from</b>) and points to the county of treatment (<b>to</b>). Arrows are coloured by destination for the five largest receiving counties. Point at a county to see who leaves (orange) and who arrives (blue); click it to keep it selected."}${few ? " Fewer than 100 patients travelled, so read this pattern with caution." : ""}</div>
-      <svg id="chord" viewBox="-460 -460 920 920"></svg><div id="chleg" class="legend" style="justify-content:center;flex-wrap:wrap"></div></div>
+      <svg id="chord" viewBox="-460 -460 920 920"></svg><div id="chleg" class="legend" style="justify-content:center;flex-wrap:wrap"></div><div style="margin-top:8px">${limList("limChord", "Limitations of the patient flow diagram", [
+        "The diagram counts tracker records, not unique patients. A person with repeated admissions is counted each time. Method and Metric choices do not change it and no correction for non-reporting is applied, so counties with fuller reporting look busier.",
+        "Illness and death records and all years in the window are pooled, so it shows no change over time and cannot separate referrals from other reasons for travel.",
+        "Only movement between counties is drawn. Patients treated in their home county, and patients whose home county is unknown or outside Kenya, are left out. The cards above give their shares.",
+        "Home county comes from a free-text residence field matched to county names. Errors, or a temporary address given as residence, can create or hide routes.",
+        "Arcs and ribbons show absolute numbers, not rates per population, so large counties and referral hubs dominate. An arc adds patients leaving and patients arriving.",
+        "With many routes the ribbons overlap and thin ones are hard to see or compare. Small arcs have no label. Counties are in alphabetical order, so neighbouring arcs are not neighbouring counties, and distance is not shown.",
+        "With no county selected, colour marks only the five largest receiving counties.",
+        "Tooltips can show very small counts, which may identify individuals. Check them before sharing."])}</div></div>
     <div class="card" style="margin-top:14px"><h3>Direction of travel: from → to — ${sc.label}${ci >= 0 ? ", " + CN[ci].name : ""}</h3><div class="sub">${ci >= 0 ? `The largest routes out of ${CN[ci].name} (<b style="color:var(--orange)">orange</b>) and into it (<b style="color:var(--blue)">blue</b>).` : "The 15 largest routes."} A dot marks the home county and the arrowhead the county of treatment; thicker arrows carry more records. Numbers match the table.</div><div class="flowwrap"><svg id="flowmap" viewBox="0 0 ${MT.geoW} ${MT.geoH}"></svg><div class="scroll"><table class="t" id="fromto"></table></div></div></div>
     ${ci >= 0 ? `<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Where ${CN[ci].name} residents go</h3><div id="p_to" class="plot"></div></div><div class="card"><h3>Who comes to ${CN[ci].name}</h3><div id="p_from" class="plot"></div></div></div>` : ""}
     <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Where patients seek care</h3><div class="sub">Share of records by whether the treating facility is in the home county.</div><div id="p_seek" class="plot"></div></div>
@@ -1058,7 +1110,7 @@ function fcCond(r, M, f) {
 }
 function vFcCond(el) {
   const r = D.cond.find(c => c.code === st.condSel), ci = st.county, M = st.method, f = st.fm;
-  const lab = {c:"Cases per year", d:"Deaths per year", a:"DALYs per year"}, short = m => m.replace(/_/g, " ");
+  const lab = {c:"Cases per year", d:"Deaths per year", a:"DALYs per year"}, short = m => mlab(m);
   const X = fcCond(r, M, f), fy = X.fy, last = fy.length - 1, ylast = MT.years[MT.years.length - 1];
   const avg = ci < 0 ? X.nAvg : X.cty[ci].avg, proj = ci < 0 ? X.nProj : X.cty[ci].proj;
   const iv = proj.map(v => X.band(v, avg)), noD = f === "a" && r.dw == null;
@@ -1066,7 +1118,7 @@ function vFcCond(el) {
     <div class="sub">${condLabel(r)} · ${cname(ci)} · ${short(M)} — ${MT.window} rate held constant on the KNBS projected population</div></div>
     <div class="seg" id="sg2">${[["c","Cases"],["d","Deaths"],["a","DALYs"]].map(a => `<button data-v="${a[0]}" class="${f === a[0] ? "on" : ""}">${a[1]}</button>`).join("")}</div></div>
     <p class="note">A single ICD-11 condition has no covariate model, so the two covariate scenarios do not apply. Change the method in the Method box above, or <a href="#" id="fcClr">clear the condition</a> to see the cause forecast.</p></div>
-    ${avg == null || noD ? `<div class="card"><p>${noD ? "This condition has no disability weight, so DALYs cannot be projected." : `No ${short(M)} ${lab[f].toLowerCase()} for ${cname(ci)}. County values are held only for conditions with at least 10 consensus cases a year.`}</p></div>` :
+    ${avg == null || noD ? `<div class="card"><p>${noD ? "This condition has no disability weight, so DALYs cannot be projected." : `No ${short(M)} ${lab[f].toLowerCase()} for ${cname(ci)}. County values are held only for conditions with at least 10 cases (combined methods) a year.`}</p></div>` :
     `<div class="grid g2"><div class="card"><h3>${cname(ci)} trajectory</h3><div class="sub">${lab[f]}</div><div id="p_fc" class="plot"></div></div>
     <div class="card"><h3>Projected ${lab[f].toLowerCase()}, ${fy[last]}</h3><div class="sub">${short(M)} by county${X.haveC ? "" : " (no county values for this condition)"}</div><svg class="map" id="fcmap" viewBox="0 0 ${MT.geoW} ${MT.geoH}"></svg><div id="fcleg" class="legend"></div></div></div>
     <div style="margin-top:14px">${popBtn("fcHow", "How this forecast is made", "How this forecast is made", `<ol class="note" style="padding-left:18px;line-height:1.55">
@@ -1104,9 +1156,9 @@ function vFc(el) {
   const n = st.node, ci = st.county, f = st.fm, F = D.fc[n];
   const lab = {c:"Cases per year", d:"Deaths per year", a:"DALYs per year"};
   const O = D.official, num = v => v == null ? "" : Math.round(v).toLocaleString();
-  const offCard = O ? `<div class="card" style="margin-bottom:14px"><h3>Kenya deaths: official figures and estimates</h3><div class="sub">All causes. Registered and expected deaths: KNBS Statistical Abstract 2026 (2025 provisional). Triangulated and Consensus are estimates, not observed counts.</div><div class="scroll"><table class="t"><thead><tr><th>Year</th><th>Registered (official)</th><th>Expected (official)</th><th>Triangulated (estimate)</th><th>Consensus (estimate)</th></tr></thead><tbody>${[].concat(O.year).map((y, i) => `<tr><td>${y}</td><td>${num([].concat(O.registered)[i])}</td><td>${num([].concat(O.expected)[i])}</td><td>${num([].concat(O.tri)[i])}</td><td>${num([].concat(O.cons)[i])}</td></tr>`).join("")}</tbody></table></div></div>` : "";
+  const offCard = O ? `<div class="card" style="margin-bottom:14px"><h3>Kenya deaths: official figures and estimates</h3><div class="sub">All causes. Registered and expected deaths: KNBS Statistical Abstract 2026 (2025 provisional). Triangulated and Estimates from combined methods are estimates, not observed counts.</div><div class="scroll"><table class="t"><thead><tr><th>Year</th><th>Registered (official)</th><th>Expected (official)</th><th>Triangulated (estimate)</th><th>Estimates from combined methods (estimate)</th></tr></thead><tbody>${[].concat(O.year).map((y, i) => `<tr><td>${y}</td><td>${num([].concat(O.registered)[i])}</td><td>${num([].concat(O.expected)[i])}</td><td>${num([].concat(O.tri)[i])}</td><td>${num([].concat(O.cons)[i])}</td></tr>`).join("")}</tbody></table></div></div>` : "";
   el.innerHTML = offCard + `<div class="card" style="margin-bottom:14px"><div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><h3>Forecast, ${MT.fyears[0]}–${MT.fyears[MT.fyears.length - 1]}</h3>
-    <div class="sub">${NODES[n].name} · ${cname(ci)} — negative-binomial mixed model on consensus counts with KDHS 2022 and mini-KDHS 2025-26 county covariates; 95% interval = parameter + drift uncertainty${NODES[n].fmode ? " · " + NODES[n].fmode : ""}</div></div>
+    <div class="sub">${NODES[n].name} · ${cname(ci)} — negative-binomial mixed model on combined-methods counts with KDHS 2022 and mini-KDHS 2025-26 county covariates; 95% interval = parameter + drift uncertainty${NODES[n].fmode ? " · " + NODES[n].fmode : ""}</div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="seg" id="sg1">${[["trend","Covariate trend continues"],["frozen","Covariates frozen at mKDHS 2025-26"]].map(a => `<button data-v="${a[0]}" class="${st.scen === a[0] ? "on" : ""}">${a[1]}</button>`).join("")}</div>
     <div class="seg" id="sg2">${[["c","Cases"],["d","Deaths"],["a","DALYs"]].map(a => `<button data-v="${a[0]}" class="${f === a[0] ? "on" : ""}">${a[1]}</button>`).join("")}</div></div></div>
     <p class="note">${MT.scenario_note[st.scen]}</p></div>
@@ -1122,7 +1174,7 @@ function vFc(el) {
   const band = css("--orange");
   plot("p_fc", [
     {type:"scatter", mode:"lines", x:fy.concat([...fy].reverse()), y:s.hi.concat([...s.lo].reverse()), fill:"toself", fillcolor:"rgba(254,117,1,.16)", line:{width:0}, name:"95% interval", hoverinfo:"skip"},
-    {type:"scatter", mode:"lines+markers", x:MT.years, y:s.hist, name:"Consensus (estimated, 2022-2025)", line:{color:css("--navy"), width:2.5, shape:"spline", smoothing:0.8}, marker:{size:7, color:css("--navy")}},
+    {type:"scatter", mode:"lines+markers", x:MT.years, y:s.hist, name:"Estimates from combined methods (estimated, 2022-2025)", line:{color:css("--navy"), width:2.5, shape:"spline", smoothing:0.8}, marker:{size:7, color:css("--navy")}},
     {type:"scatter", mode:"lines", x:[MT.years[last]].concat(fy), y:[s.hist[last]].concat(s.other), name:"Other scenario", line:{color:css("--muted"), width:1.5, dash:"dot", shape:"spline", smoothing:0.8}},
     {type:"scatter", mode:"lines+markers", x:[MT.years[last]].concat(fy), y:[s.hist[last]].concat(s.est), name:"Forecast", line:{color:band, width:2.5, shape:"spline", smoothing:0.8}, marker:{size:7, color:band}}
   ], {xaxis:{dtick:1, gridcolor:css("--line")}, yaxis:{rangemode:"tozero", gridcolor:css("--line")}});
@@ -1154,7 +1206,7 @@ function vFc(el) {
 function vTri(el) {
   const n = st.node, T = D.tri[n] || {}, X = D.ext[n], K = D.knbs, KN = K && K.nodes ? K.nodes[n] : null;
   const cons = natv(n, "Consensus", "cases"), un = natv(n, "Unadjusted", "cases"), [lo, hi] = rng(n, "cases", -1);
-  const rows = [["Unadjusted tracker count", un, "--m-Unadjusted"], ["Consensus (median adjusted)", cons, "--m-Consensus"], ["Adjusted min", lo, "--blue"], ["Adjusted max", hi, "--orange"],
+  const rows = [["Unadjusted tracker count", un, "--m-Unadjusted"], ["Estimates from combined methods (median adjusted)", cons, "--m-Consensus"], ["Adjusted min", lo, "--blue"], ["Adjusted max", hi, "--orange"],
                 ["SHA claims patients/yr (floor, sum over conditions)", T.claims, "--teal"], ["Aggregated utilisation patients/yr (floor)", T.util, "--green"],
                 ["National figure: people living with HIV", X && X.anchor ? X.anchor.living : null, "--navy"], ["National figure: new HIV infections per year", X && X.anchor ? X.anchor.new : null, "--yellow"],
                 ["Triangulated (programme figures set)", natv(n, "Triangulated", "cases"), "--m-Triangulated"]].filter(r => r[1] != null && r[1] > 0);
@@ -1165,14 +1217,120 @@ function vTri(el) {
     <div style="margin-top:14px">${popBtn("triRead", "Reading the triangulation", "Reading the triangulation", `<p>If claims or utilisation exceed every adjusted method, the tracker (inpatient M&amp;M) under-represents the condition, typically outpatient-managed disease. Where an estimate sits below a source floor it should not be used for planning.</p>`)}</div>`;
   plot("p_tri", [{type:"bar", orientation:"h", x:rows.map(r => r[1]), y:rows.map(r => r[0]), marker:{color:rows.map(r => css(r[2]))}, hovertemplate:"%{y}<br>%{x:,.0f}<extra></extra>"}],
     {margin:{l:260, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}});
-  if (K && KN) { const kr = [["KNBS registered deaths", KN.raw, "--teal"], ["KNBS adjusted for completeness", KN.adj, "--green"], ["Unadjusted tracker deaths", natv(n, "Unadjusted", "deaths"), "--m-Unadjusted"], ["Consensus model deaths", natv(n, "Consensus", "deaths"), "--m-Consensus"]].filter(r => r[1] != null && r[1] > 0);
+  if (K && KN) { const kr = [["KNBS registered deaths", KN.raw, "--teal"], ["KNBS adjusted for completeness", KN.adj, "--green"], ["Unadjusted tracker deaths", natv(n, "Unadjusted", "deaths"), "--m-Unadjusted"], ["Combined-methods model deaths", natv(n, "Consensus", "deaths"), "--m-Consensus"]].filter(r => r[1] != null && r[1] > 0);
     plot("p_knbs", [{type:"bar", orientation:"h", x:kr.map(r => r[1]), y:kr.map(r => r[0]), marker:{color:kr.map(r => css(r[2]))}, hovertemplate:"%{y}<br>%{x:,.0f}<extra></extra>"}], {margin:{l:200, r:12, t:6, b:36}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}}) }
   if (K) { const kc = K.counties.slice().sort((a, b) => a.pct - b.pct);
     plot("p_kcomp", [{type:"bar", orientation:"h", x:kc.map(c => c.pct), y:kc.map(c => c.name), marker:{color:css("--blue")}, hovertemplate:"%{y}: %{x:.1f}% registered<extra></extra>"}], {margin:{l:100, r:12, t:6, b:36}, yaxis:{gridcolor:"rgba(0,0,0,0)", dtick:1, tickfont:{size:12}}, height:620}) }
   if (X) { const ks = CN.map((c, i) => ({i, p:X.value[Object.keys(X.value).find(k => k === c.ck)], e:val(n, "Consensus", "cases", i)})).filter(o => o.p != null);
     plot("p_ext", [{type:"bar", name:"Programme", x:ks.map(o => CN[o.i].name), y:ks.map(o => o.p), marker:{color:css("--teal")}},
-                   {type:"bar", name:"Consensus estimate", x:ks.map(o => CN[o.i].name), y:ks.map(o => o.e), marker:{color:css("--navy")}},
+                   {type:"bar", name:"Combined estimate", x:ks.map(o => CN[o.i].name), y:ks.map(o => o.e), marker:{color:css("--navy")}},
                    {type:"bar", name:"Triangulated", x:ks.map(o => CN[o.i].name), y:ks.map(o => val(n, "Triangulated", "cases", o.i)), marker:{color:css("--m-Triangulated")}}], {barmode:"group", margin:{l:60, r:12, t:6, b:100}, xaxis:{tickangle:-60}}) }
+}
+
+/* ---------- Death model: CODEm-style ensemble ---------- */
+const limList = (key, title, list) => popBtn(key, "Limitations", title, `<ol class="note" style="margin:0 0 0 18px;padding:0;color:var(--ink2)">${list.map(t => `<li style="margin-bottom:6px">${t}</li>`).join("")}</ol>`);
+const CM_LIMITS = {
+  all: [
+    "This is a simplified model in the design of IHME's CODEm, not IHME's CODEm. It has no vital registration database, no age-specific or sex-specific models, no spatial hierarchy of random effects and no all-cause envelope that the cause estimates are forced to add up to. It models the county-year death rate of each cause.",
+    "It learns from the combined-methods deaths, which come from facility-recorded tracker deaths adjusted for non-reporting. It smooths and fills these numbers. It cannot find deaths the tracker never recorded, such as many community deaths, and it cannot remove a bias that all of the adjustment methods share. Held-out accuracy is accuracy at reproducing the tracker-based figures, not accuracy against true deaths.",
+    "Each cause is scaled so that its total over the window equals the combined-methods total. The model therefore moves deaths between counties and years and measures uncertainty around that split, but it does not change the national level, and the intervals do not include error in the combined-methods total.",
+    "Each cause has only 47 counties and 4 years (188 county-years), and 2022 was a roll-out year with low reporting. The latest-year test rests on one year. The reporting level of all other causes is used as a covariate to absorb changes in reporting, but it also carries real differences in mortality.",
+    "Covariates are county survey indicators from KDHS 2022 and the mini-KDHS 2025-26. Most are fixed over the four years and several move together. Sign rules are applied only to communicable, maternal, neonatal and nutritional causes. Coefficients are associations between counties, not causal effects.",
+    "Covariate sets are shortlisted on all the data before testing, and the weighting power is chosen on the same held-out predictions that are reported. The held-out errors are therefore slightly optimistic. The ensemble is only marginally better than its best single model; most of its gain is over a model that uses reporting level alone.",
+    "County-year errors are treated as independent, so intervals for national totals, and for sums over causes, are too narrow. Intervals are built from held-out errors on the log scale and assume similar error in every county. Coverage differs between causes.",
+    "Only the " + (D.codem ? D.codem.n_causes : "") + " causes with at least " + (D.codem ? D.codem.min_deaths : 200) + " deaths in the window are modelled (about 99% of combined estimate deaths). Causes follow the draft cause crosswalk, and “Symptoms, signs and ill-defined conditions” is not a true cause. Deaths are counted in the county of the treating facility."],
+  series: [
+    "Bars are combined-methods deaths (reported counts adjusted for non-reporting). They move with how many facilities were reporting, so year-to-year changes are not trends in mortality.",
+    "The band is the 95% uncertainty interval of the ensemble for the county-year. It covers model and held-out error, not epidemics, policy changes or errors in the combined-methods method. With few deaths the interval is wide.",
+    "The selected-county band is wider than the national one. National values are sums of county draws that are treated as independent, so the national band is too narrow."],
+  county: [
+    "Rates use KNBS projected population and are not age-standardised, so counties with older or younger populations are not directly comparable.",
+    "Deaths are counted in the county of the treating facility, not the county of residence. Referral centres show higher rates than their residents' true mortality.",
+    "Intervals overlap for many counties. Differences between neighbouring ranks are usually within the uncertainty. Only the 20 highest are shown."],
+  cov: [
+    "Bars show the share of the ensemble weight held by models that include each covariate. Colour shows the direction the covariate has in those models. Both describe associations between counties, and are not causal.",
+    "Covariates are county survey indicators, mostly fixed over the four years, and several are highly related (education, phone ownership, clean fuel). The model cannot tell which one carries the effect.",
+    "Smoothing weights show how much the ensemble relies on neighbouring counties and other years instead of covariates."],
+  val: [
+    "Held-out error is the weighted root mean square error of the log death rate on data left out of fitting: random county-years in 5 folds, and the whole latest year. It includes count noise, so it never reaches zero.",
+    "It measures how well the model reproduces the combined-methods figures it was not shown, not how close it is to true deaths.",
+    "The weighting power is chosen on these same predictions, so the ensemble error is slightly optimistic. Differences of a few percent are within chance for causes with few deaths.",
+    "Coverage is the share of held-out values that fall inside the 95% interval, with count noise added. Values near 95% mean the intervals are about the right width on average. Coverage differs between causes."]
+};
+function vCodem(el) {
+  const C = D.codem;
+  if (!C) { el.innerHTML = `<div class="card"><h3>Death model (CODEm-style)</h3><p class="note">The death model was not built for this version of the dashboard. Run run_bod.R to create it.</p></div>`; return }
+  const ids = Object.keys(C.causes).sort((a, b) => C.causes[b].d - C.causes[a].d);
+  if (C.causes[st.node] && st.cmFrom !== st.node) { st.cmcause = st.node; st.cmFrom = st.node }
+  if (!C.causes[st.cmcause]) st.cmcause = ids[0];
+  const X = C.causes[st.cmcause], ci = st.county, ny = C.years.length, S = C.summary, pl = ci < 0 ? "Kenya" : CN[ci].name;
+  const pct = v => v == null ? "–" : Math.round(v * 100) + "%", mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const ser = k => ci < 0 ? X[k] : C.years.map((_, t) => X.y[k][ci * ny + t]);
+  const o = ser("o"), e = ser("e"), l = ser("l"), h = ser("h");
+  const avg = ci < 0 ? X.a : [X.k.e[ci], X.k.l[ci], X.k.h[ci]], obsAvg = ci < 0 ? mean(X.o) : X.k.o[ci];
+  const pop = ci < 0 ? TOTPOP : D.avgpop[CN[ci].ck], V = X.v, gain = V.ncv ? 1 - V.ecv / V.ncv : null;
+  const step = (n, t, p) => `<article class="mcard"><div class="mn">${n}</div><h4>${t}</h4><p>${p}</p></article>`;
+  el.innerHTML = `<div class="card"><h3>Death model: a CODEm-style ensemble</h3>
+    <div class="sub">Deaths by cause, county and year, estimated by combining many models according to how well each predicts data it did not see. It follows the design of IHME's Cause of Death Ensemble model (CODEm) in a simplified form, using this project's data.</div>
+    <div class="mcards">
+      ${step(1, "Many models", `For each cause, every set of up to three county survey indicators is fitted to the log death rate, together with the reporting level of all other causes. Sets whose signs break the expected direction are dropped for communicable, maternal, neonatal and nutritional causes.`)}
+      ${step(2, "Two stages", `Stage one is a weighted linear model. Stage two smooths its leftovers over the same county in other years and over neighbouring counties, at three strengths (none, light, strong).`)}
+      ${step(3, "Tested on hidden data", `Each model predicts random county-years held out in ${C.folds} folds, and the whole latest year held out. Models are ranked on both.`)}
+      ${step(4, "Weighted ensemble", `Weights fall with rank. The steepness is chosen to give the lowest held-out error for the combined estimate.`)}
+      ${step(5, "Uncertainty", `${C.draws.toLocaleString()} draws choose a model by weight and add its unexplained held-out error. The estimate is the mean of the draws and the interval is the 2.5th to 97.5th percentile.`)}
+    </div>
+    <div style="margin-top:10px">${limList("cmLimAll", "Limitations of the death model", CM_LIMITS.all)}</div>
+    <p class="note">Modelled: ${C.n_causes} causes with at least ${C.min_deaths} deaths over ${MT.window}, about ${Math.round(C.share * 100)}% of combined estimate deaths. Held-out error is a median of ${Math.round((1 - S.vs_null) * 100)}% lower than a model using reporting level alone, and 95% intervals cover ${pct(S.cover)} of held-out county-years.</p></div>
+
+    <div class="card" style="margin-top:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Estimates</h3>
+      <select id="cmSel" aria-label="Cause" style="max-width:430px">${ids.map(i => `<option value="${i}" ${i === st.cmcause ? "selected" : ""}>${C.causes[i].n}</option>`).join("")}</select>
+      <span class="note">${pl}. Change the county above.</span></div>
+      <div class="kpis" style="margin-top:12px">
+        ${kpi("Deaths per year, ensemble", fmt(avg[0]), `95% interval ${fmt(avg[1])} – ${fmt(avg[2])}`)}
+        ${kpi("Deaths per year, combined methods", fmt(obsAvg), `${MT.window}, reported and adjusted`)}
+        ${kpi("Deaths per 100,000", fmt(avg[0] / pop * 1e5, true), `KNBS projected population`)}
+        ${kpi("Held-out error", gain == null ? "–" : Math.round(gain * 100) + "% lower", "than a reporting-only model")}
+        ${kpi("Interval coverage", pct(V.ccv), `latest year ${pct(V.cny)}`)}</div>
+      ${V.su !== V.sc || Math.abs(V.su - 1) > 0.25 ? `<p class="note"><b>Read with caution.</b> The model's total over the window differed from the combined-methods total by a factor of ${(1 / V.sc).toFixed(2)}; the scaling was ${V.su !== V.sc ? "limited to a factor of two, so the total still differs from the combined methods" : "applied in full"}.</p>` : ""}
+      <div class="grid g2" style="margin-top:6px"><div><h4>${X.n}: deaths by year, ${pl}</h4><div id="p_cm_ts" class="plot"></div><div>${limList("cmLimTs", "Limitations: deaths by year", CM_LIMITS.series)}</div></div>
+      <div><h4>${X.n}: highest death rates by county</h4><div id="p_cm_cty" class="plot"></div><div>${limList("cmLimCty", "Limitations: county death rates", CM_LIMITS.county)}</div></div></div></div>
+
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>What the ensemble relies on — ${X.n}</h3><div class="sub">Share of the ensemble weight held by models that include each covariate</div><div id="p_cm_cov" class="plot"></div>
+      <div class="note" id="cm_st"></div><div>${limList("cmLimCov", "Limitations: covariates and smoothing", CM_LIMITS.cov)}</div></div>
+      <div class="card"><h3>How well it predicts hidden data — ${X.n}</h3><div class="sub">Held-out error of the log death rate (lower is better)</div><div id="p_cm_val" class="plot"></div>
+      <div>${limList("cmLimVal", "Limitations: held-out accuracy", CM_LIMITS.val)}</div></div></div>
+
+    <div class="card" style="margin-top:14px"><h3>Highest-weighted models — ${X.n}</h3><div class="sub">${V.m} models were compared. The weighting power chosen was ${V.th}.</div><div class="scroll"><table class="t"><thead><tr><th>#</th><th style="text-align:left">Covariates (plus reporting level)</th><th>Smoothing</th><th>Weight</th><th>Error, random</th><th>Error, latest year</th></tr></thead><tbody>
+      ${X.w.map((m, i) => `<tr><td>${i + 1}</td><td style="text-align:left;white-space:normal">${m.c}</td><td>${m.s}</td><td>${(m.w * 100).toFixed(1)}%</td><td>${m.a.toFixed(2)}</td><td>${m.b.toFixed(2)}</td></tr>`).join("")}</tbody></table></div></div>
+
+    <div class="card" style="margin-top:14px"><h3>All modelled causes</h3><div class="sub">Click a cause to open it above. Held-out error gain is against a model using reporting level alone.</div><div class="scroll"><table class="t" id="cmtab"><thead><tr><th>Cause</th><th>Deaths per year</th><th>Error gain</th><th>Coverage, random</th><th>Coverage, latest year</th><th>Models</th><th>Scale to Estimates from combined methods</th></tr></thead><tbody>
+      ${ids.map(i => { const c = C.causes[i], v = c.v; return `<tr class="tr-row${i === st.cmcause ? " on" : ""}" data-id="${i}"><td>${c.n}</td><td>${fmt(c.d)}</td><td>${v.ncv ? Math.round((1 - v.ecv / v.ncv) * 100) + "%" : "–"}</td><td>${pct(v.ccv)}</td><td>${pct(v.cny)}</td><td>${v.m}</td><td>${(1 / v.sc).toFixed(2)}${v.su !== v.sc ? " (limited)" : ""}</td></tr>` }).join("")}</tbody></table></div>
+      <p class="note">By group, median error gain: ${Object.entries(S.by_family).map(([f, z]) => `${L1NAME[f] || f} ${Math.round((1 - z.vs_null) * 100)}%`).join(" · ")}.</p></div>`;
+  $("#cmSel").onchange = ev => { st.cmcause = ev.target.value; render() };
+  $("#cmtab").onclick = ev => { const r = ev.target.closest("tr[data-id]"); if (r) { st.cmcause = r.dataset.id; render(); scrollTo(0, 0) } }; sortable($("#cmtab"));
+  const yrs = C.years.map(String);
+  plot("p_cm_ts", [
+    {type:"scatter", mode:"lines", x:yrs.concat([...yrs].reverse()), y:h.concat([...l].reverse()), fill:"toself", fillcolor:"rgba(254,117,1,.16)", line:{width:0}, name:"95% interval", hoverinfo:"skip"},
+    {type:"bar", x:yrs, y:o, name:"Estimates from combined methods", marker:{color:css("--m-Consensus"), opacity:0.35}, hovertemplate:"%{x} combined methods: %{y:,.0f}<extra></extra>"},
+    {type:"scatter", mode:"lines+markers", x:yrs, y:e, name:"Ensemble", line:{color:css("--orange"), width:2.5}, marker:{size:7, color:css("--orange")}, hovertemplate:"%{x} ensemble: %{y:,.0f}<extra></extra>"}],
+    {margin:{l:60, r:10, t:6, b:50}, xaxis:{type:"category"}, yaxis:{rangemode:"tozero"}, height:360});
+  const rk = CN.map((c, i) => ({i, p:D.avgpop[c.ck], v:X.k.e[i], lo:X.k.l[i], hi:X.k.h[i], ob:X.k.o[i]})).filter(r => r.p > 0).map(r => ({...r, r:r.v / r.p * 1e5, rl:r.lo / r.p * 1e5, rh:r.hi / r.p * 1e5, ro:r.ob / r.p * 1e5}))
+    .sort((a, b) => b.r - a.r).slice(0, 20).reverse();
+  plot("p_cm_cty", [{type:"bar", orientation:"h", y:rk.map(r => CN[r.i].name), x:rk.map(r => r.r), marker:{color:rk.map(r => r.i === ci ? css("--orange") : css("--navy"))},
+      error_x:{type:"data", symmetric:false, array:rk.map(r => r.rh - r.r), arrayminus:rk.map(r => r.r - r.rl), color:css("--ink2"), thickness:1.2}, name:"Ensemble", customdata:rk.map(r => r.i),
+      hovertemplate:"%{y}<br>Ensemble %{x:,.1f} per 100,000<extra></extra>"},
+    {type:"scatter", mode:"markers", y:rk.map(r => CN[r.i].name), x:rk.map(r => r.ro), name:"Estimates from combined methods", marker:{symbol:"diamond", size:9, color:css("--orange"), line:{width:1, color:css("--surface")}}, hovertemplate:"%{y}<br>Estimates from combined methods %{x:,.1f} per 100,000<extra></extra>"}],
+    {margin:{l:115, r:10, t:6, b:44}, xaxis:{title:"Deaths per 100,000 per year, with 95% interval"}, yaxis:{gridcolor:"rgba(0,0,0,0)"}, height:460, legend:{orientation:"h", y:-0.2}});
+  $("#p_cm_cty").on("plotly_click", d => { const i = d.points[0].customdata; if (i != null) setCounty(i) });
+  const cv = Object.entries(X.i).filter(([k, z]) => z[0] >= 0.02).sort((a, b) => a[1][0] - b[1][0]);
+  if (cv.length) plot("p_cm_cov", [{type:"bar", orientation:"h", y:cv.map(([k]) => C.labels[k]), x:cv.map(([k, z]) => z[0] * 100),
+      marker:{color:cv.map(([k, z]) => z[1] > 0.2 ? css("--orange") : z[1] < -0.2 ? css("--blue") : css("--muted"))}, text:cv.map(([k, z]) => z[1] > 0.2 ? "raises deaths" : z[1] < -0.2 ? "lowers deaths" : ""), textposition:"auto",
+      hovertemplate:"%{y}: %{x:.0f}% of weight<extra></extra>"}], {margin:{l:200, r:10, t:6, b:40}, xaxis:{title:"% of ensemble weight", range:[0, 100]}, yaxis:{gridcolor:"rgba(0,0,0,0)"}, height:340});
+  else $("#p_cm_cov").innerHTML = `<p class="note">No county covariate carries weight for this cause. The ensemble relies on the reporting level of other causes and on smoothing.</p>`;
+  $("#cm_st").textContent = `Smoothing: none ${Math.round(X.s[0] * 100)}% · light ${Math.round(X.s[1] * 100)}% · strong ${Math.round(X.s[2] * 100)}% of the ensemble weight. Reporting level of all other causes is in every model.`;
+  plot("p_cm_val", [["Reporting level only", [V.ncv, V.nny], css("--muted")], ["Best single model", [V.bcv, V.bny], css("--blue")], ["Ensemble", [V.ecv, V.eny], css("--orange")]].map(([n, y, c]) =>
+    ({type:"bar", name:n, x:["Random county-years", "Latest year"], y, marker:{color:c}, text:y.map(v => v.toFixed(2)), textposition:"outside", hovertemplate:"%{x}: %{y:.3f}<extra>" + n + "</extra>"})),
+    {barmode:"group", margin:{l:56, r:10, t:30, b:60}, yaxis:{rangemode:"tozero", title:"Held-out error"}, legend:{orientation:"h", y:-0.18}, height:340});
 }
 
 /* ---------- method descriptions (used by Overview and Methods & data) ---------- */
@@ -1182,7 +1340,7 @@ function methodInfo() {
     {k:"Unadjusted", name:"Unadjusted", tag:"Observed records",
      what:"Records counted exactly as they appear in the KHIS Tracker morbidity and mortality line-list, averaged per year.",
      how:"Adjusted count = recorded count (weight 1).",
-     care:"Shows what was reported, not the full burden. Non-reporting facilities are not allowed for. It is left out of the Consensus."},
+     care:"Shows what was reported, not the full burden. Non-reporting facilities are not allowed for. It is left out of the Estimates from combined methods."},
     {k:"M1_Facility", name:"M1 Facility", tag:"Facility reporting weight",
      what:"Allows for facilities that did not report, separately for each county and KEPH level.",
      how:"Adjusted count = recorded count ÷ reporting weight of facilities in that county and KEPH level. A weight of 0.25 turns 1 record into 4.",
@@ -1202,19 +1360,19 @@ function methodInfo() {
     {k:"M5_MOH718", name:"M5 MOH718", tag:"Reporting-rate correction",
      what:"Corrects using the county's MOH 718 inpatient morbidity and mortality reporting rate for each year.",
      how:"Adjusted count = recorded count ÷ (MOH 718 reporting rate ÷ 100).",
-     care:P ? `<b>Not part of Consensus. Read with caution.</b> The county rate is zero or missing in ${P.moh_substituted} of ${P.moh_total} county-years, so the national rate (${Math.min(...nat).toFixed(1)}–${Math.max(...nat).toFixed(1)}%) is used instead. Very low rates multiply counts many times, and this method gives far higher totals than the others.` : ""},
+     care:P ? `<b>Not part of Estimates from combined methods. Read with caution.</b> The county rate is zero or missing in ${P.moh_substituted} of ${P.moh_total} county-years, so the national rate (${Math.min(...nat).toFixed(1)}–${Math.max(...nat).toFixed(1)}%) is used instead. Very low rates multiply counts many times, and this method gives far higher totals than the others.` : ""},
     {k:"Bayesian", name:"Bayesian", tag:"Spatial model with uncertainty",
      what:"A Bayesian spatial model (BYM2, fitted with INLA) in which neighbouring counties share information, which steadies estimates where records are few.",
-     how:"Negative-binomial model of M1-weighted counts by county, year and six age bands, with age and year effects, a county spatial effect and population as the offset. 500 posterior draws give the estimate and its 95% credible interval.",
+     how:"Negative-binomial model of M1-weighted counts, first adjusted to the Triangulated cases and deaths where another source changes them, by county, year and six age bands, with age and year effects, a county spatial effect and population as the offset. 500 posterior draws give the estimate and its 95% credible interval.",
      care:"Fitted for conditions with at least 100 illness records; deaths are modelled only with at least 30 weighted deaths. Implausible fits are rejected. Where there is no accepted county fit, the median of M1, M2, M3 and M1b is shown. The model has no sex term or other covariates, and it builds on the M1 weights."},
-    {k:"Consensus", name:"Consensus", tag:"8th method · default view",
+    {k:"Consensus", name:"Estimates from combined methods", tag:"8th method · default view",
      what:"A single summary that no one weighting rule controls.",
-     how:"For each condition, county and measure: the median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 is left out.",
+     how:"For each condition, county and measure: the median of M1, M2, M3 and M1b. M5 and Bayesian are left out. Where another source or the vital statistics change a figure, the Triangulated one is shown.",
      care:"The range shown runs from the lowest to the highest of these methods. It measures disagreement between methods and is not a statistical confidence interval. The median limits the pull of one extreme method."},
-    {k:"Triangulated", name:"Triangulated", tag:"Consensus checked against other sources",
-     what:"Keeps the Consensus estimate where it is higher, and raises it where another source is higher. Where a programme register or a national figure holds the count itself, the figure follows it exactly. It is not one of the eight estimation methods.",
-     how:"Cases by condition and county: raised to SHA claims patients where higher (8 months, not scaled up; county of the treating facility; each patient counted once per condition). Then by condition nationally: utilisation unique patients (12 months). One utilisation figure judged implausible (prostate cancer) is left out (config/triangulation_exclusions.csv). Programme aggregates (malaria, asthma, diabetes, hypertension, epilepsy) set county cases. Dialysis, surgery claims, stroke, cancer, abortion, mental health, under-five pneumonia, gastroenteritis and dengue, and other KHIS reports (config/floor_sources.csv) raise county cases where higher. TB cases by county are set equal to programme notifications (the TIBU register where there is one, for example Kirinyaga; otherwise the KHIS aggregate), up or down. HIV cases are people living with HIV: the national figure (about 1.4 million, config/triangulation_anchors.csv) is set and shared to counties by people currently on ART (KHIS MOH 731); the national figure for new infections a year is shown for reference. Diabetes cases are people living with diabetes: the national figure (about 850,000; the IDF Diabetes Atlas puts adults aged 20–79 at about 831,000 in 2024) is set and shared to counties by KHIS outpatient diabetes diagnoses. Deaths by cause group: cause shares of registered deaths applied to the official expected deaths (KNBS Statistical Abstract 2026). No county has fewer deaths than were registered there. National case increases are shared to counties in proportion to the figures at that step; added deaths go to counties that fall short of their share of expected deaths. Claims have no deaths.",
-     care:"Apart from programme counts and the HIV and diabetes national figures, which are set, it can only go up, so errors or double counting in any source pass straight into the figure, and it does not lower implausibly high estimates. HIV and diabetes cases are counts of people living with the condition, while other causes count cases in the period. The sources cover different periods and count different things. Completeness adjustment assumes unregistered deaths have the same causes as registered ones. Its age and sex split (Shiny app) follows where claims exceed Consensus. Claims cover April to November 2025, so it should not be read as a trend. The forecast tab here uses health records only; the app also projects the Triangulated figure two years ahead."}
+    {k:"Triangulated", name:"Triangulated", tag:"Combined estimate checked against other sources",
+     what:"Keeps the combined-methods estimate where it is higher, and raises it where another source is higher. Where a programme register or a national figure holds the count itself, the figure follows it exactly. It is not one of the eight estimation methods.",
+     how:"Cases by condition and county: raised to SHA claims patients where higher (8 months, not scaled up; county of the treating facility; each patient counted once per condition). Then by condition nationally: utilisation unique patients (12 months). One utilisation figure judged implausible (prostate cancer) is left out (config/triangulation_exclusions.csv). Programme aggregates (malaria, asthma, diabetes, hypertension, epilepsy) set county cases. Dialysis, surgery claims, stroke, cancer, abortion, mental health, under-five pneumonia, gastroenteritis and dengue, and other KHIS reports (config/floor_sources.csv) raise county cases where higher. TB cases by county are set equal to programme notifications (the TIBU register where there is one, for example Kirinyaga; otherwise the KHIS aggregate), up or down. HIV cases are people living with HIV: the national figure (about 1.4 million, config/triangulation_anchors.csv) is set and shared to counties by people currently on ART (KHIS MOH 731); the national figure for new infections a year is shown for reference. Diabetes cases are people living with diabetes: the national figure (about 850,000; the IDF Diabetes Atlas puts adults aged 20–79 at about 831,000 in 2024) is set and shared to counties by KHIS outpatient diabetes diagnoses. Deaths by cause group: cause shares of registered deaths applied to the official expected deaths (KNBS Statistical Abstract 2026). The vital statistics report cancer as one group; those deaths are shared to the cancer types in proportion to the deaths recorded in the tracker. No county has fewer deaths than were registered there. National case increases are shared to counties in proportion to the figures at that step; added deaths go to counties that fall short of their share of expected deaths. Claims have no deaths.",
+     care:"Apart from programme counts and the HIV and diabetes national figures, which are set, it can only go up, so errors or double counting in any source pass straight into the figure, and it does not lower implausibly high estimates. HIV and diabetes cases are counts of people living with the condition, while other causes count cases in the period. The sources cover different periods and count different things. Completeness adjustment assumes unregistered deaths have the same causes as registered ones. Its age and sex split (Shiny app) follows where claims exceed Estimates from combined methods. Claims cover April to November 2025, so it should not be read as a trend. The forecast tab here uses health records only; the app also projects the Triangulated figure two years ahead."}
   ];
 }
 /* formulas behind each method, written as the pipeline computes them (R/10_auto_update_bod.R, R/14, R/18, R/22).
@@ -1252,7 +1410,7 @@ function formulaBlock() {
     ${wrow("M2 Catchment", r(i("w"), o("="), fr(r(sub(i("P"), t("reporting")), p(r(i("k"), o(","), i("l")))), r(sub(i("P"), t("catchment")), p(r(i("k"), o(","), i("l")))))), "Population living in the catchment of the reporting facilities, divided by the catchment population of all facilities at that level.")}
     ${wrow("M3 BedCapacity", r(i("w"), o("="), sub(i("w"), t("bed")), p(i("k"))), "One weight per county: the share of the county's inpatient beds that sit in reporting facilities.")}
     ${wrow("M1b Level 4–6", r(i("w"), o("="), sub(i("w"), t("L4–6")), p(i("k"))), "One weight per county from the reporting of Level 4–6 hospitals only.")}
-    ${wrow("M5 MOH 718", r(i("w"), o("="), fr(sub(i("r"), t("718")) + p(r(i("k"), o(","), i("y"))), n(100))), "County MOH 718 reporting rate (%) for that year; the national rate is used where the county rate is 0 or missing. Shown on its own and not part of Consensus.")}
+    ${wrow("M5 MOH 718", r(i("w"), o("="), fr(sub(i("r"), t("718")) + p(r(i("k"), o(","), i("y"))), n(100))), "County MOH 718 reporting rate (%) for that year; the national rate is used where the county rate is 0 or missing. Shown on its own and not part of Estimates from combined methods.")}
   </tbody></table></div>`;
 
   const Y3 = sub(i("Y"), r(i("k"), o(","), i("y"), o(","), i("a"))), mu3 = sub(i("μ"), r(i("k"), o(","), i("y"), o(","), i("a")));
@@ -1299,12 +1457,12 @@ function formulaBlock() {
     <p class="fwords"><b>In words.</b> As in empirical Bayes disease mapping [1, 2], a county with few records is pulled towards the average of its neighbours, and a county with many records keeps close to its own data. Because α already absorbs non-spatial noise, the county effect splits what remains into a neighbourhood pattern and local differences. Counties with very large counts (populous urban counties or a local outbreak) pull less on their rural neighbours than they would under a Poisson model.</p>
     <p class="fstep"><b>From the model to the published figure.</b></p>
     ${eq(r(ss(i("C"), i("k"), t("Bayes")), o("="), fr(n(1), i("Y")), un(o("∑"), r(i("y"), o(","), i("a"))), mu3))}
-    <p class="fwords">The model is fitted with INLA [7]. The figure is the mean over 500 draws from the posterior distribution, and the 95% credible interval (CrI) runs from the 2.5th to the 97.5th percentile of the draws. A separate model is fitted for each condition, once for cases and once for deaths (deaths only where there are at least 30). A fit is rejected, and the classical Consensus used instead, if any draw is not finite or the 97.5th percentile exceeds 50 times the observed weighted count.</p>`)}
+    <p class="fwords">The model is fitted with INLA [7]. The figure is the mean over 500 draws from the posterior distribution, and the 95% credible interval (CrI) runs from the 2.5th to the 97.5th percentile of the draws. A separate model is fitted for each condition, once for cases and once for deaths (deaths only where there are at least 30). A fit is rejected, and the classical Estimates from combined methods used instead, if any draw is not finite or the 97.5th percentile exceeds 50 times the observed weighted count.</p>`)}
 
-  ${card(3, "Consensus",
-    eq(r(ss(i("C"), i("k"), t("cons")), o("="), t("median"), b(r(Cm("M1"), o(","), Cm("M2"), o(","), Cm("M3"), o(","), Cm("M1b"), o(","), Cm("Bayes"))))),
+  ${card(3, "Estimates from combined methods",
+    eq(r(ss(i("C"), i("k"), t("cons")), o("="), t("median"), b(r(Cm("M1"), o(","), Cm("M2"), o(","), Cm("M3"), o(","), Cm("M1b"))))),
     [],
-    "For each condition, county and measure, Consensus is the middle value of the four classical methods and, where a model was fitted, the Bayesian estimate. The median is used rather than the mean so that one method with an unusual weight cannot pull the figure. Unadjusted and M5 are left out.")}
+    "For each condition, county and measure, Estimates from combined methods is the middle value of the four classical methods (M1, M2, M3 and M1b). The median is used rather than the mean so that one method with an unusual weight cannot pull the figure. Unadjusted, M5 and Bayesian are left out.")}
 
   ${card(4, "Triangulated: checking against other data sources",
     eq(r(ss(i("C"), i("k"), t("tri")), o("="), t("max"), p(r(ss(i("C"), i("k"), t("cons")), o(","), sub(i("S"), i("k")))), t("&nbsp;&nbsp;(raise only)")),
@@ -1315,7 +1473,7 @@ function formulaBlock() {
      [sub(i("R"), i("k")), "a programme count for the county: TB notifications (TIBU register where available), KHIS outpatient diagnoses of malaria, asthma, hypertension and epilepsy."],
      [i("N"), "a national figure (config/triangulation_anchors.csv): about 1.4 million people living with HIV (KHIS aggregate programme data), shared by people currently on ART in each county (KHIS MOH 731); about 850,000 people with diabetes (IDF: about 831,000 adults aged 20–79 in 2024 [11]), shared by KHIS outpatient diabetes diagnoses."],
      [ss(i("D"), i("k"), t("registered")), "deaths registered in the county (KNBS); deaths by cause follow the cause shares of registered deaths applied to the expected deaths."]],
-    "Triangulated starts from Consensus and raises it wherever another source counts more people. Where a programme keeps its own count (TB, malaria and other KHIS aggregates) the figure is set to that count, up or down. For HIV and diabetes, where facility records cannot capture everyone living with the condition, the national total is set and shared to counties in proportion to the county counts; within the cause it is shared among conditions in proportion to their Consensus values. No county has fewer deaths than were registered there. It is not one of the eight estimation methods.")}
+    "Triangulated starts from Estimates from combined methods and raises it wherever another source counts more people. Where a programme keeps its own count (TB, malaria and other KHIS aggregates) the figure is set to that count, up or down. For HIV and diabetes, where facility records cannot capture everyone living with the condition, the national total is set and shared to counties in proportion to the county counts; within the cause it is shared among conditions in proportion to their Estimates from combined methods values. No county has fewer deaths than were registered there. It is not one of the eight estimation methods.")}
 
   ${card(5, "Health measures",
     eq(r(t("YLL"), o("="), un(o("∑"), r(i("s"), o(","), i("a"))), sub(i("D"), r(i("k"), o(","), i("s"), o(","), i("a"))), o("×"), i("L"), p(r(i("k"), o(","), i("s"), o(","), i("a"), o(","), i("y")))),
@@ -1490,7 +1648,7 @@ function pfShowInner(area, instant) {
     T(-530, 392, "pfl", "Life expectancy at birth") + T(-530, 424, "pfbig pff", "Female " + v.le0[0].toFixed(1)) + T(-530, 454, "pfbig pfm", "Male " + v.le0[1].toFixed(1)) + T(-530, 478, "pfl", yl + " · CEMA life tables") +
     `<circle cx="396" cy="392" r="7" fill="#fe7501"></circle>` + T(410, 397, "pfl", "Female") + `<circle cx="476" cy="392" r="7" fill="#27aae1"></circle>` + T(490, 397, "pfl", "Male") +
     T(530, 424, "pfl", st.method === "Bayesian" ? "Bayesian has no sex split:" : "Method for deaths and illness:", "end") +
-    T(530, 444, "pfl pfstrong", D.profile.methods[pfMethod()].replace(/_/g, " ") + (st.method === "Bayesian" ? " (classical) shown" : st.method === "Consensus" ? " (M1, M2, M3, M1b)" : st.method === "Triangulated" ? " shown (no age or sex for Triangulated)" : ""), "end") +
+    T(530, 444, "pfl pfstrong", mlab(D.profile.methods[pfMethod()]) + (st.method === "Bayesian" ? " (classical) shown" : st.method === "Consensus" ? " (M1, M2, M3, M1b)" : st.method === "Triangulated" ? " shown (no age or sex for Triangulated)" : ""), "end") +
     (ax.wide.length ? T(530, 470, "pfl pfwarn", "Axis widened here: " + ax.wide.join(", "), "end") : "");
   $("#pfcounty").value = area;
   cancelAnimationFrame(PF.raf);
@@ -1558,7 +1716,7 @@ function lbScope() {
   return {what:st.node === "ALL" ? "All conditions" : (NODES[st.node] ? NODES[st.node].name : st.node), place, get:k => val(st.node, st.method, k, ci)};
 }
 function livingCard() {
-  const m = st.method.replace(/_/g, " "), S = lbScope();
+  const m = mlab(st.method), S = lbScope();
   return `<div class="lb" id="lb" role="region" aria-label="Living burden of disease"><div class="lbh"><span class="lbdot"></span>Living burden of disease</div><div class="lbt" id="lbt">00:00</div>
     <svg class="ecg" viewBox="0 0 300 46" preserveAspectRatio="none" aria-hidden="true"><path class="ecgp" d="M0 26 H52 L60 26 L65 12 L71 40 L77 6 L83 33 L88 26 H150 L158 26 L163 12 L169 40 L175 6 L181 33 L186 26 H248 L256 26 L261 12 L267 40 L273 6 L279 33 L284 26 H300"/></svg>
     <div class="lbsub"><b>${S.what}</b>, ${S.place}: today so far, since midnight, at the yearly rate estimated by <b>${m}</b> (${MT.window} average, spread evenly over the year). Pick a cause, condition or county above to change it.</div>
@@ -1604,8 +1762,8 @@ function vAbout(el) {
       <div class="pfbar"><button class="btn" id="pfprev" aria-label="Previous county">◀</button><select id="pfcounty" aria-label="County shown"></select><button class="btn" id="pfnext" aria-label="Next county">▶</button><button class="btn" id="pfplay"></button></div>
       <svg id="pfsvg" viewBox="-540 -522 1080 1032" role="img" aria-label="Animated county health profile"></svg>
       <div class="pfctl"><div><span>Year</span><div class="seg" id="pfyear"></div></div><div><span>Count patients by</span><div class="seg" id="pfbasis"></div></div><div><span>Population bars</span><div class="seg" id="pfpop"></div></div>${D.profile.vital ? `<div><span>Deaths</span><div class="seg" id="pfvital"></div></div>` : ""}</div>
-      <div style="margin-top:10px">${popBtn("pfNote", "About these figures", "About the county health profiles", `<p>Population: KNBS projections by default, with the 2019 Kenya Population and Housing Census as an option (census age and sex exclude intersex and age not stated). All rates in the dashboard use the KNBS projected population; here each rate uses the projection for the same year. ${D.profile.vital ? `<b>Deaths are triangulated with vital statistics:</b> in each county, age and sex group the figure is the higher of the tracker estimate and civil registration deaths, and Kenya is the total of the counties. "Adjusted" corrects for unregistered deaths (${D.profile.vital.reg_total.toLocaleString()} registered out of ${D.profile.vital.adj_total.toLocaleString()} expected in ${D.profile.vital.year}), assuming the same completeness at every age and sex. County totals are for ${D.profile.vital.year}; the age and sex pattern is from ${D.profile.vital.pattern_year}. The same vital statistics figures are used for every year shown and for both home and treating county, so deaths here should not be compared across years. They differ from the Triangulated deaths elsewhere, which use registered causes of death. Tracker deaths` : "Deaths"} and illness records are only those recorded in the KHIS Tracker, adjusted by the chosen method. Records are not unique patients, and illness records include admissions for delivery. With "Home county", records whose home county is unknown count only in the Kenya view. The weights always follow the treating facility. Life expectancy comes from the CEMA life tables; the Kenya figure is the population-weighted average of the counties. Years after the latest life table year reuse its values. Axes are shared between counties unless marked as widened. <b>Consensus in this graphic differs from the rest of the dashboard:</b> here it is the median of the M1, M2, M3 and M1b totals (no Bayesian) in each age and sex group. Elsewhere the median is taken for each condition and county, with Bayesian where fitted, and then added up, so the totals do not match.</p>`)}</div></div>` : ""}
-    <h3 class="ovs">Top ten, ${MT.window}</h3><div class="note">Consensus method, annual averages. Causes follow the draft Kenya Burden of Diseases mapping. County rankings use the county of the treating facility, so referral centres and counties with fuller reporting can rank higher. Click an entry to explore it.</div>
+      <div style="margin-top:10px">${popBtn("pfNote", "About these figures", "About the county health profiles", `<p>Population: KNBS projections by default, with the 2019 Kenya Population and Housing Census as an option (census age and sex exclude intersex and age not stated). All rates in the dashboard use the KNBS projected population; here each rate uses the projection for the same year. ${D.profile.vital ? `<b>Deaths are triangulated with vital statistics:</b> in each county, age and sex group the figure is the higher of the tracker estimate and civil registration deaths, and Kenya is the total of the counties. "Adjusted" corrects for unregistered deaths (${D.profile.vital.reg_total.toLocaleString()} registered out of ${D.profile.vital.adj_total.toLocaleString()} expected in ${D.profile.vital.year}), assuming the same completeness at every age and sex. County totals are for ${D.profile.vital.year}; the age and sex pattern is from ${D.profile.vital.pattern_year}. The same vital statistics figures are used for every year shown and for both home and treating county, so deaths here should not be compared across years. They differ from the Triangulated deaths elsewhere, which use registered causes of death. Tracker deaths` : "Deaths"} and illness records are only those recorded in the KHIS Tracker, adjusted by the chosen method. Records are not unique patients, and illness records include admissions for delivery. With "Home county", records whose home county is unknown count only in the Kenya view. The weights always follow the treating facility. Life expectancy comes from the CEMA life tables; the Kenya figure is the population-weighted average of the counties. Years after the latest life table year reuse its values. Axes are shared between counties unless marked as widened. <b>Estimates from combined methods in this graphic differs from the rest of the dashboard:</b> here it is the median of the M1, M2, M3 and M1b totals (no Bayesian) in each age and sex group. Elsewhere the median is taken for each condition and county, with Bayesian where fitted, and then added up, so the totals do not match.</p>`)}</div></div>` : ""}
+    <h3 class="ovs">Top ten, ${MT.window}</h3><div class="note">Combined methods, annual averages. Causes follow the draft Kenya Burden of Diseases mapping. County rankings use the county of the treating facility, so referral centres and counties with fuller reporting can rank higher. Click an entry to explore it.</div>
     <div class="grid g2" style="margin-top:10px">${podium("Causes by deaths", "Deaths per year, Kenya.", "Level 3 causes.", causes("deaths"))}${podium("Causes by cases", "Cases per year, Kenya.", "Level 3 causes.", causes("cases"))}
       ${podium("Counties by mortality rate", "Deaths per 100,000 people, all conditions.", "Ranked among " + NC + " counties.", cty("mort"))}${podium("Counties by case rate", "Cases per 100,000 people, all conditions.", "Ranked among " + NC + " counties.", cty("prev"))}</div>
     <h3 class="ovs">Find your way around</h3><div class="ways">
@@ -1632,7 +1790,8 @@ function vDoc(el) {
   ${formulaBlock()}
   <h4>Metrics</h4><p>Cases, deaths, YLL (deaths × county-sex-age life expectancy), YLD (cases × disability weight), DALYs = YLL + YLD, plus prevalence, mortality and DALY rate per 100,000. YLD and DALYs are partial where a disability weight is not available: the “DW coverage” warning shows what share of cases is covered.</p>
   <h4>Kenya Burden of Diseases hierarchy</h4><p>Each ICD-11 condition maps to the most specific cause by longest code prefix (config/gbd2023_causes.csv), then rolls up through every level. The mapping is an editable draft; the audit file Outputs/gbd2023_icd11_mapping_audit.csv lists every condition and its cause. Drop the official IHME hierarchy in config/gbd2023_cause_hierarchy_official.csv to use IHME's list. Unmapped conditions: ${(MT.unmapped_share * 100).toFixed(2)}%.</p>
-  <h4>Forecast</h4><p>For each cause a negative-binomial mixed model (county random effect, log-population offset, linear trend) is fitted to the county-year consensus counts and projected ${MT.fyears.length} years ahead, to ${MT.fyears[MT.fyears.length - 1]}. The horizon is kept short because the data cover only a few years. Covariates: 4+ ANC and facility delivery (KDHS 2022 and mini-KDHS 2025-26, interpolated and then frozen or damped-trend), years of education and access difficulties (KDHS 2022). The time trend is fitted on years with normal tracker volume (${MT.fit_years.join(', ')}; roll-out years are excluded), damped over the horizon, and bounded; a cause whose model gives an implausible national level (outside 0.33–3× the window mean) falls back to a flat projection and is labelled so. Deaths and YLL per death are held at each county's window ratios. Intervals include parameter and drift uncertainty, not shocks such as epidemics or policy changes. Parents are sums of their children's draws.</p>
+  <h4>Forecast</h4><p>For each cause a negative-binomial mixed model (county random effect, log-population offset, linear trend) is fitted to the county-year combined-methods counts and projected ${MT.fyears.length} years ahead, to ${MT.fyears[MT.fyears.length - 1]}. The horizon is kept short because the data cover only a few years. Covariates: 4+ ANC and facility delivery (KDHS 2022 and mini-KDHS 2025-26, interpolated and then frozen or damped-trend), years of education and access difficulties (KDHS 2022). The time trend is fitted on years with normal tracker volume (${MT.fit_years.join(', ')}; roll-out years are excluded), damped over the horizon, and bounded; a cause whose model gives an implausible national level (outside 0.33–3× the window mean) falls back to a flat projection and is labelled so. Deaths and YLL per death are held at each county's window ratios. Intervals include parameter and drift uncertainty, not shocks such as epidemics or policy changes. Parents are sums of their children's draws.</p>
+  <h4>Death model (CODEm-style ensemble)</h4><p>The Death model tab estimates deaths by cause, county and year with an ensemble in the design of IHME's CODEm, in a simplified form. For each cause with enough deaths, a weighted linear model of the log death rate is fitted for every set of up to three county survey indicators (plus the reporting level of all other causes), residuals are smoothed over neighbouring counties and other years, and the models are weighted by how well they predict county-years and a latest year held out of fitting. The estimate is the mean of draws from the weighted models and the interval is their 2.5th to 97.5th percentile. Each cause is scaled to its combined-methods total, so the model redistributes deaths and measures uncertainty but does not change the national level. It is not IHME's CODEm: there is no vital registration database, no age-sex models and no all-cause envelope. Limitations are listed under each figure in the tab.</p>
   <h4>Data sources integrated</h4><ul><li>KHIS Tracker morbidity and mortality line-list; MOH 718 reporting rates; facility register (KMHFL) and weights</li><li>KNBS county population projections (all rates and the forecast); CEMA life-expectancy tables; disability weights</li><li>SHA claims (parquet), aggregated service utilisation</li><li>TB KHIS aggregate (notified cases), KHIS MOH 731 people currently on ART (shares the national HIV figure across counties)</li><li>IHME estimates for selected causes, shown beside the methods for comparison only (not used in any estimate). Disability weights are used to estimate YLD and DALYs</li><li>KNBS / CRVS registered deaths by cause and county registration completeness</li><li>KDHS 2022 and mini-KDHS 2025-26 county indicators</li></ul>
   <h4>Caveats</h4><p>The tracker covers facility-recorded events, so outpatient-managed and community conditions are under-represented; claims and utilisation are lower bounds. Counties with few records are noisy. Treat DALYs for causes without disability weights as incomplete.</p>${referencesBlock()}</div>`;
 }
@@ -1651,11 +1810,36 @@ function downloadView() {
   const blob = new Blob([rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n")], {type:"text/csv"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bod_${NODES[n].name.replace(/\W+/g, "_")}.csv`; a.click();
 }
+const YEAR_TABS = ["cause", "map", "methods", "cond"];       // tabs that follow the Year selector
+const BASE = {est: D.est, win: MT.window, cond: D.cond.map(c => ({c: c.c, d: c.d, a: c.a, m: c.m, km: c.km}))};
+const WIN_YEARS = (() => { const [a, b] = BASE.win.split(/[^0-9]+/).map(Number); return Array.from({length: b - a + 1}, (_, i) => a + i); })();
+function applyYear() {
+  const has = st.year && window.YEARS && window.YEARS[st.year], y = has && YEAR_TABS.includes(st.tab) ? st.year : 0;
+  D.est = y ? window.YEARS[y].est : BASE.est;
+  D.cond.forEach((c, i) => Object.assign(c, y ? window.YEARS[y].cond[c.code] || BASE.cond[i] : BASE.cond[i]));
+  MT.window = y ? String(y) : BASE.win;
+  const note = $("#yearnote"); if (!note) return;
+  note.textContent = !st.year ? "Yearly average. Pick a year to see that year alone."
+    : y ? "Programme counts (KHIS, TB) are that year's report. SHA claims and national figures are one figure for all years."
+        : "This tab shows all years: the year applies to Cause summary, Map, Methods compared and Conditions.";
+}
+function pickYear(v) {
+  st.year = +v || 0;
+  if (!st.year || (window.YEARS && window.YEARS[st.year])) return render();
+  $("#yearnote").textContent = "Loading " + st.year + "...";
+  const s = document.createElement("script"); s.src = "years/y" + st.year + ".js";
+  s.onload = () => render(); s.onerror = () => { $("#yearnote").textContent = "No file for " + v + ". Run R/27_year_view.R."; };
+  document.body.appendChild(s);
+}
 function render() {
+  applyYear();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === st.tab));
   $("#method").value = st.method; $("#metric").value = st.metric; $("#county").value = st.county;
-  pfStop(); lbStop(); crumb(); syncHier(); hideTip(); $("#crumb").style.display = st.tab === "overview" ? "none" : "";
-  const el = $("#view"); ({home:vFlowHier, overview:vAbout, cause:vCause, map:vMap, methods:vMethods, cond:vCond, fc:vFc, tri:vTri, doc:vDoc}[st.tab])(el);
+  const tl = triLabel(), to = document.querySelector('#method option[value="Triangulated"]');
+  if (to) to.textContent = tl;
+  triPop(tl);
+  pfStop(); lbStop(); crumb(); syncHier(); hideTip(); $("#crumb").style.display = st.tab === "overview" ? "none" : ""; document.querySelectorAll("body > header, body > .controls").forEach(e => e.style.display = st.tab === "overview" ? "none" : "");
+  const el = $("#view"); ({home:vFlowHier, overview:vAbout, cause:vCause, map:vMap, methods:vMethods, cond:vCond, fc:vFc, tri:vTri, codem:vCodem, doc:vDoc}[st.tab])(el);
 }
 /* ---------- assistant bridge: the Shiny app's assistant asks what is on screen and can open a view ---------- */
 addEventListener("message", e => {
@@ -1666,7 +1850,7 @@ addEventListener("message", e => {
     const r = st.condSel ? D.cond.find(c => c.code === st.condSel) : null;
     const txt = ($("#view").innerText || "").replace(/\n{3,}/g, "\n\n"), LIM = 20000;
     parent.postMessage({type:"bod-context", id:o.id, ctx:{tab:tabName, cause:NODES[st.node] ? NODES[st.node].name : st.node,
-      condition:r ? condLabel(r) : null, method:st.method.replace(/_/g, " "), metric:(MET[st.metric] || {}).label || st.metric,
+      condition:r ? condLabel(r) : null, method:mlab(st.method), metric:(MET[st.metric] || {}).label || st.metric,
       place:st.county < 0 ? "Kenya (all counties)" : CN[st.county].name, window:MT.window,
       view_text:txt.slice(0, LIM), view_text_cut:txt.length > LIM}}, "*");
   }

@@ -89,7 +89,8 @@ adj <- E[method %in% CONS_M]
 cons <- adj[, {
   o <- list()
   for (m in COUNT_M) {
-    v <- get(m); ok <- !is.na(v)
+    v <- get(m)[method != "Bayesian"]   # Bayesian is fitted on the triangulated figures, so it is not part of their base
+    ok <- !is.na(v)
     o[[m]]            <- if (any(ok)) median(v[ok]) else NA_real_
     o[[paste0(m, "_lo")]] <- if (any(ok)) min(v[ok]) else NA_real_
     o[[paste0(m, "_hi")]] <- if (any(ok)) max(v[ok]) else NA_real_
@@ -314,10 +315,36 @@ if (!is.null(excl) && !is.null(tri)) {
   say("   utilisation figures excluded as implausible:", paste(excl$icd_code[excl$source == "utilisation"], collapse = ", "))
 }
 claims_cells <- tryCatch(bod_claims_data()$cells, error = function(e) { say("   claims by county skipped:", conditionMessage(e)); NULL })
-TF <- bod_triangulate_floor(E, tri, programme, if (is.null(knbs)) list() else knbs$nodes, as.data.frame(cond_node), gbd, as.data.table(REF$popck),
+# the vital statistics give cancer deaths as one group ("Cancer"): shared to the cancer types in
+# proportion to the deaths recorded in the tracker; benign and in situ neoplasms take none of them
+floor_nodes <- if (is.null(knbs)) list() else knbs$nodes
+neo <- gbd$cause_key[match("Neoplasms", gbd$cause_name)]
+if (!is.null(floor_nodes[[neo]])) {
+  types <- gbd$cause_key[gbd$parent %in% "Neoplasms" & gbd$cause_name != "Other neoplasms"]
+  td <- merge(as.data.table(cond_node)[node %in% types], E[method == "Unadjusted", .(d = sum(deaths, na.rm = TRUE)), by = cond], by = "cond")[, .(d = sum(d)), by = node][d > 0]
+  if (nrow(td)) {
+    target <- floor_nodes[[neo]]$adj; floor_nodes[[neo]] <- NULL
+    for (i in seq_len(nrow(td))) floor_nodes[[td$node[i]]] <- list(adj = target * td$d[i] / sum(td$d))
+    fwrite(td[, .(cancer = gbd$cause_name[match(node, gbd$cause_key)], tracker_deaths = d, share = d / sum(d), vital_statistics_deaths = round(target * d / sum(d)))][order(-share)], "Outputs/bod_cancer_death_split.csv")
+    say(sprintf("   KNBS cancer deaths (%s) shared to %d cancer types by tracker deaths", format(round(target), big.mark = ","), nrow(td)))
+  }
+}
+TF <- bod_triangulate_floor(E, tri, programme, floor_nodes, as.data.frame(cond_node), gbd, as.data.table(REF$popck),
                             claims_cells = claims_cells, dw = REF$dw, anchors = anchors, floors = floors, county_share = county_share, county_min = county_min)
 E <- rbindlist(list(E, TF$est), use.names = TRUE, fill = TRUE)
-R_est <- rbindlist(list(R_est, roll(E[method == "Triangulated"], c("ck", "method"))), use.names = TRUE, fill = TRUE)
+# triangulated cases and deaths are used by the adjusted methods (Unadjusted stays as recorded)
+source("R/26_align_methods.R")
+cons_before <- E[method == "Consensus", .(cond, ck, cases, deaths, yll)]
+aligned <- bod_programme_pairs(TF$est, cons_before, programme, anchors, floors, as.data.table(cond_node))
+E <- bod_align_county(E, aligned, REF$dw)
+saveRDS(as.data.frame(aligned[, .(cond, ck, cases, deaths)]), "Cache/bayes_targets.rds")
+cyc <- bod_align_years(cyc, aligned, years, REF$dw); cyc_cond <- data.table::copy(cyc)
+CYC <- bod_align_years(CYC, aligned, years, REF$dw)
+R_cy <- roll(cyc, c("ck", "Year"))
+R_est <- roll(E, c("ck", "method"))
+bcov <- merge(E[method == "Consensus", .(cond, ck, cases)], as.data.table(cond_node), by = "cond", allow.cartesian = TRUE)
+bcov <- bcov[, .(bayes_cov = sum(cases[cond %in% bmod]) / max(sum(cases), 1)), by = node]
+say(sprintf("   triangulated figures carried into the adjusted methods: %d conditions, %d condition-county pairs", uniqueN(aligned$cond), nrow(aligned)))
 fwrite(TF$log[, name := fifelse(level == "condition", unname(REF$names[id]), fifelse(startsWith(level, "code group"), source, gbd$cause_name[match(id, gbd$cause_key)]))], "Outputs/bod_triangulation_applied.csv")
 tt <- E[method %in% c("Consensus", "Triangulated"), .(cases = sum(cases, na.rm = TRUE), deaths = sum(deaths, na.rm = TRUE)), by = method]
 say(sprintf("   Consensus -> Triangulated: cases %s -> %s | deaths %s -> %s", format(round(tt$cases[tt$method == "Consensus"]), big.mark = ","), format(round(tt$cases[tt$method == "Triangulated"]), big.mark = ","),
@@ -546,6 +573,8 @@ arrow::write_parquet(as.data.frame(cty_cond), "Outputs/bod_condition_county_all_
 
 dw_by <- setNames(REF$dw[conds_all], conds_all)
 src <- if (is.null(tri)) NULL else tri[!duplicated(tri$icd_code), ]
+src_tags <- bod_source_tags(TF$log, aligned, programme, anchors, floors, as.data.table(cond_node))
+fwrite(src_tags, "Outputs/bod_triangulated_sources.csv")
 nat_m <- split(cond_tab, by = "cond")
 big <- cond_tab[method == "Consensus" & cases >= 10, cond]
 cty_m <- split(E[cond %in% big], by = "cond")
@@ -558,6 +587,7 @@ cond_json <- lapply(names(nat_m), \(cd) {
             dw = unname(dw_by[cd]), bay = cd %in% CT$est$cond[CT$est$method == "Bayesian"],
             claims = if (is.na(j)) NA else cnum(src$claims_patients_annual[j]),
             util = if (is.na(j)) NA else cnum(src$util_patients_lower[j]))
+  t_ <- match(cd, src_tags$cond); if (!is.na(t_)) { o$sc <- src_tags$sc[t_]; o$sd <- src_tags$sd[t_] }
   if (cd %in% big) { w <- cty_m[[cd]]       # [method][metric][county]
     o$km <- lapply(ALL_M, \(md) { v <- w[method == md]; v <- v[match(counties$ck, ck)]; lapply(COUNT_M, \(m) if (all(is.na(v[[m]]))) NULL else round(v[[m]], 1)) }) }
   o })
@@ -570,10 +600,13 @@ profile <- bod_profile(years, counties)      # Overview animation
 source("R/13_detail_table.R")                # county x year x age x sex x condition, all metrics (local only)
 gbd_by_cond <- unique(fread("Outputs/bod_condition_national_all_metrics.csv", select = c("cond", "gbd_cause")))
 invisible(bod_detail(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond),
-                     tri = if (is.null(claims_cells)) NULL else list(est = TF$est, consensus = E[method == "Consensus", .(cond, ck, cases, deaths, yll)], cells = claims_cells)))
-invisible(bod_detail_bayes(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond)))
+                     tri = if (is.null(claims_cells)) NULL else list(est = TF$est, consensus = cons_before, cells = claims_cells), aligned = aligned))
+invisible(bod_detail_bayes(years, gbd_lookup = setNames(gbd_by_cond$gbd_cause, gbd_by_cond$cond), aligned = aligned))
 source("R/17_analyzed_export.R"); invisible(bod_export_analyzed())   # analyzed.parquet in the project folder (confidential)
 source("R/18_forecast_2035.R"); invisible(bod_forecast_2035(years, horizon_end = max(years) + CFG$forecast_h))   # Triangulated and Consensus rates on KNBS population, same horizon
+source("R/25_codem_deaths.R")                 # CODEm-style ensemble for deaths by cause (Death model tab); needs the trend file written just above
+codem <- tryCatch(bod_codem_payload(bod_codem_deaths(ck_order = counties$ck, cfg = modifyList(CODEM_CFG, list(workers = CFG$workers))), meta_nodes, counties$ck),
+                  error = function(e) { say("   death model skipped:", conditionMessage(e)); NULL })
 source("R/22_forecast_intervals.R"); invisible(bod_forecast_intervals())   # 95% credible intervals for the forecast
 source("R/19_burden_workbook.R"); invisible(bod_burden_workbook(years))   # yearly burden of disease in one workbook (confidential)
 say("   step7: # triangulation per node")
@@ -617,7 +650,7 @@ payload <- list(
                 frozen = "Covariates held at mini-KDHS 2025-26 values.",
                 trend = sprintf("2022 to 2025-26 county change continues, damped x%.1f per year, bounded 0-100%%.", CFG$trend_damping))),
   counties = counties_json, nodes = meta_nodes, est = est_json, hist = hist_json, fc = fc_json,
-  ihme = ihme, coef = FC_COEF, cond = cond_json, tri = tri_json, ext = ext, knbs = knbs, official = official, story = story, profile = profile, pop = pop_json, avgpop = as.list(setNames(round(avgpop), counties$ck)))
+  ihme = ihme, codem = codem, coef = FC_COEF, cond = cond_json, tri = tri_json, ext = ext, knbs = knbs, official = official, story = story, profile = profile, pop = pop_json, avgpop = as.list(setNames(round(avgpop), counties$ck)))
 
 # =============================================================================
 # 8. WRITE OUTPUTS: dashboard + tidy tables ------------------------------------
@@ -632,6 +665,7 @@ json <- toJSON(payload, auto_unbox = TRUE, na = "null", digits = NA, null = "nul
 json <- iconv(json, "UTF-8", "UTF-8", sub = ""); tpl <- iconv(tpl, "UTF-8", "UTF-8", sub = "")   # drop stray non-UTF-8 bytes in ICD names
 html <- sub("/*__DATA__*/null", json, tpl, fixed = TRUE)
 writeLines(html, file.path(CFG$out_dir, "index.html"), useBytes = TRUE)
+source("R/27_year_view.R", local = new.env())     # single-year files for the Year selector
 # tidy exports
 long_tab <- R_est[, .(cause = gbd$cause_name[match(node, gbd$cause_key)], node, ck, method, cases, deaths, yll, yld, dalys)]
 long_tab[, county := cnty_name[ck]][, `:=`(prev_per_100k = cases / avgpop[match(ck, counties$ck)] * 1e5,

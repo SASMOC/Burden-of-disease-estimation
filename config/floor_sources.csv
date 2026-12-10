@@ -34,3 +34,9 @@ use,label,file,format,select,codes,years,definition
 1,"Pneumonia in under-fives (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Pneumonia;MOH 705A Rev 2020_ Severe pneumonia,ca40,2022;2023;2024;2025,Diagnoses in the year (under five)
 1,"Gastroenteritis in under-fives (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Gastroenterirtis,1a40,2022;2023;2024;2025,Diagnoses in the year (under five)
 1,"Dengue in under-fives (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Dengue fever,1d2,2022;2023;2024;2025,Diagnoses in the year (under five)
+1,"Depressive disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Depressive disorders,6a70;6a71;6a72;6a73;6a7y;6a7z,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Schizophrenia and other psychotic disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Schizophrenia spectrum disorders_1;Mental_Other Psychotic disorders_1,6a2,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Bipolar disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Bipolar disorders,6a60;6a61;6a62;6a6y;6a6z,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Anxiety disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Anxiety disorders,6b0,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Refractive errors including presbyopia (KHIS MOH 735)",data.csv,rows,MoH_735_2023 Presbyopia;MoH_735_2023 Refractive Errors(others),9d00,2024;2025,Cases seen at eye clinics in the year
+1,"Leprosy (KHIS MOH 758)",khis_aggregates.csv,wide_year,MOH 758 - NTD  Leprosy,1b20,2024;2025,Cases in the year (few reporting counties)

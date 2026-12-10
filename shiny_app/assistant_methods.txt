@@ -235,3 +235,5 @@ KDHS 2022 and mini-KDHS 2025-26 county indicators
 Caveats
 
 The tracker covers facility-recorded events, so outpatient-managed and community conditions are under-represented; claims and utilisation are lower bounds. Counties with few records are noisy. Treat DALYs for causes without disability weights as incomplete.
+
+UPDATE (10 December 2026): where another source changes the case count of a condition in a county (programme data, SHA claims, service utilisation, TB, HIV, national figures), every method, including Unadjusted, Consensus and Bayesian, shows the Triangulated cases. Methods differ in cases only where no other source applies. Deaths still differ by method. This replaces any statement above that Consensus or the other methods use health records only for cases.

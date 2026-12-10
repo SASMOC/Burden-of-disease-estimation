@@ -173,7 +173,8 @@ explorer_ui <- function(ch = load_choices()) {
   meth <- unique(c(ch$methods, ch$detail_methods))
   layout_sidebar(
     sidebar = sidebar(width = 330,
-      selectInput("ex_method", "Method", meth, pick(meth, "Triangulated")),
+      selectInput("ex_method", "Method", method_choices(meth), pick(meth, "Triangulated")),
+      actionLink("ex_src", "ⓘ Triangulated sources"),
       selectInput("ex_metric", "Metric (map, charts, trends)", EX_METRICS, "cases"),
       selectizeInput("ex_counties", "County", NULL, multiple = TRUE, options = list(placeholder = "All counties")),
       checkboxGroupInput("ex_years", "Year", ch$years, ch$years, inline = TRUE),
@@ -182,11 +183,12 @@ explorer_ui <- function(ch = load_choices()) {
       selectizeInput("ex_causes", "Cause", NULL, multiple = TRUE, options = list(placeholder = "All causes")),
       selectizeInput("ex_conds", "Condition (ICD-11)", NULL, multiple = TRUE, options = list(placeholder = "All conditions")),
       checkboxInput("ex_suppress", "Hide values based on fewer than 5 records", TRUE),
-      helpText("Counts are yearly averages of the selected years. Rates use KNBS projected population. Bayesian has county and condition only: no year, age or sex. Triangulated adds SHA claims (county, age, sex) and other sources to Consensus. Consensus is about 0.1% below the dashboard, which also counts model estimates for places with no records. Confidential: hidden values can sometimes be worked out from totals.")),
+      helpText("Counts are yearly averages of the selected years. Rates use KNBS projected population. Bayesian has county and condition only: no year, age or sex. Triangulated adds SHA claims (county, age, sex) and other sources to Estimates from combined methods. Estimates from combined methods is about 0.1% below the dashboard, which also counts model estimates for places with no records. Confidential: hidden values can sometimes be worked out from totals.")),
     tags$style(".ex-box .value-box-area{padding:.6rem 1rem;gap:0} .ex-box .value-box-value{font-size:2.35rem;font-weight:700;margin:0} .ex-box .value-box-title{font-size:17px} .ex-box .value-box-title{margin:0}"),
     uiOutput("ex_boxes"),
     uiOutput("ex_bayes"),
     uiOutput("ex_tri"),
+    helpText("Where another source changes the case count (programme data such as TB, HIV, asthma and diabetes, SHA claims or service utilisation), every method shows the Triangulated cases. Methods differ in cases only where no other source applies. Deaths differ by method."),
     uiOutput("ex_note"),
     navset_card_underline(id = "ex_view", full_screen = TRUE, selected = "Table",
       nav_panel("Map", leaflet::leafletOutput("ex_map", height = 620)),
@@ -213,11 +215,18 @@ explorer_server <- function(input, output, session, version) {
   observe({
     version(); ch <- load_choices()
     meth <- unique(c(ch$methods, ch$detail_methods)); m <- isolate(input$ex_method)
-    updateSelectInput(session, "ex_method", choices = meth, selected = if (isTRUE(m %in% meth)) m else pick(meth, "Triangulated"))
+    updateSelectInput(session, "ex_method", choices = method_choices(meth), selected = if (isTRUE(m %in% meth)) m else pick(meth, "Triangulated"))
     updateSelectizeInput(session, "ex_counties", choices = ch$counties, selected = intersect(isolate(input$ex_counties), ch$counties))
     updateCheckboxGroupInput(session, "ex_years", choices = ch$years, selected = ch$years, inline = TRUE)
     updateSelectizeInput(session, "ex_ages", choices = ch$ages, selected = intersect(isolate(input$ex_ages), ch$ages))
     updateSelectizeInput(session, "ex_sexes", choices = ch$sexes, selected = intersect(isolate(input$ex_sexes), ch$sexes))
+  })
+  observeEvent(input$ex_src, showModal(tri_modal(conds = sub(" .*", "", input$ex_conds), causes = input$ex_causes)))
+  # the Triangulated entry names the data behind it for the condition, cause and metric chosen
+  observe({
+    version(); ch <- load_choices(); meth <- unique(c(ch$methods, ch$detail_methods))
+    lab <- method_choices(meth, conds = sub(" .*", "", input$ex_conds), causes = input$ex_causes, metric = input$ex_metric)
+    updateSelectInput(session, "ex_method", choices = lab, selected = if (isTRUE(isolate(input$ex_method) %in% meth)) isolate(input$ex_method) else pick(meth, "Triangulated"))
   })
   dat <- reactive({
     version()
@@ -263,9 +272,9 @@ explorer_server <- function(input, output, session, version) {
       box("DALYs per year (partial)", t1$dalys, paste("YLD", ex_fmt(t1$yld, FALSE), "(partial)"), "#497048"))
   })
   output$ex_bayes <- renderUI(if (identical(input$ex_method, "Bayesian")) div(class = "alert alert-info py-2 mb-2",
-    "Bayesian: yearly averages by county and condition only. The year, age and sex filters and breakdowns do not apply. Where no model was fitted for a county and condition, the figure is the classical consensus."))
+    "Bayesian: yearly averages by county and condition only. The year, age and sex filters and breakdowns do not apply. Where no model was fitted for a county and condition, the figure is the classical combined estimate."))
   output$ex_tri <- renderUI(if (isTRUE(input$ex_method == "Triangulated")) div(class = "alert alert-info py-2 mb-2",
-    "Triangulated: Consensus raised where SHA claims or another source is higher. TB cases follow programme notifications exactly (TIBU register where available, e.g. Kirinyaga), HIV cases are people living with HIV, set to the national figure (about 1.4 million, shared by people on ART in each county), and diabetes cases are people living with diabetes, set to the national figure (about 850,000, shared by outpatient diabetes diagnoses). Sex-specific conditions (for example prostate or cervical cancer, pregnancy and delivery) appear only in the possible sex. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
+    "Triangulated: Estimates from combined methods raised where SHA claims or another source is higher. TB cases follow programme notifications exactly (TIBU register where available, e.g. Kirinyaga), HIV cases are people living with HIV, set to the national figure (about 1.4 million, shared by people on ART in each county), and diabetes cases are people living with diabetes, set to the national figure (about 850,000, shared by outpatient diabetes diagnoses). Sex-specific conditions (for example prostate or cervical cancer, pregnancy and delivery) appear only in the possible sex. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
   output$ex_note <- renderUI({
     d <- dat(); i <- ex_rows(d, filt()); if (is.null(i)) i <- seq_len(nrow(d))
     cs <- d$cases[i]
@@ -321,7 +330,7 @@ explorer_server <- function(input, output, session, version) {
     filename = function() sprintf("bod_%s_%s_%s.csv", input$ex_method, paste(c(input$ex_by, "table"), collapse = "_"), Sys.Date()),
     content = function(file) {
       g <- whole_counts(tbl()); g[hidden == TRUE, records := NA]
-      data.table::fwrite(g[, method := input$ex_method], file)
+      data.table::fwrite(g[, method := method_label(input$ex_method)], file)
     })
 
   # ---- charts ----

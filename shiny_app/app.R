@@ -59,13 +59,13 @@ ui <- page_navbar(
     layout_sidebar(
       sidebar = sidebar(
         radioButtons("level", "Level", c("National" = "nat", "County" = "cty", "County, year, age and sex" = "det")),
-        selectInput("method", "Method", CH0$methods, pick(CH0$methods, "Consensus")),
+        selectInput("method", "Method", method_choices(CH0$methods), pick(CH0$methods, "Consensus")),
         conditionalPanel("input.level == 'cty'", selectInput("county", "County", "All counties")),
         conditionalPanel("input.level == 'det'",
           selectInput("dcounty", "County", c("All", CH0$counties)), selectInput("dyear", "Year", c("All", CH0$years)),
           selectInput("dage", "Age group", c("All", CH0$ages)), selectInput("dsex", "Sex", c("All", CH0$sexes)),
           checkboxInput("suppress", "Hide rows based on fewer than 5 records", TRUE),
-          helpText("Single-year values. Bayesian appears here after the models are refitted: six age bands, sex shown as Both, 95% intervals in the _lo and _hi columns, fitted conditions only. Triangulated includes SHA claims; the claims it adds are the same in every year. Consensus is the median of M1, M2, M3 and M1b in each row, so it does not add up to the national and county Consensus tables. Confidential: hiding small rows does not by itself make a table safe to share.")),
+          helpText("Single-year values. Bayesian appears here after the models are refitted: six age bands, sex shown as Both, 95% intervals in the _lo and _hi columns, fitted conditions only. Triangulated includes SHA claims; the claims it adds are the same in every year. Estimates from combined methods is the median of M1, M2, M3 and M1b in each row, so it does not add up to the national and county Estimates from combined methods tables. Confidential: hiding small rows does not by itself make a table safe to share.")),
         textInput("find", "Condition, ICD-11 code or cause"),
         downloadButton("dl", "Download filtered CSV"),
         helpText("Annual averages. Check small counts before sharing county tables: they may identify individuals.")),
@@ -101,7 +101,7 @@ server <- function(input, output, session) {
   # methods it holds (Bayesian once a refit has saved its year and age results)
   observeEvent(list(input$level, choices()), {
     ch <- if (input$level == "det") choices()$detail_methods else choices()$methods
-    updateSelectInput(session, "method", choices = ch, selected = keep("method", ch, pick(ch, "Consensus")))
+    updateSelectInput(session, "method", choices = method_choices(ch), selected = keep("method", ch, pick(ch, "Consensus")))
   })
   # age groups and sexes follow the chosen method (Bayesian: its own age bands, no sex split)
   observeEvent(list(input$method, input$level, choices()), {
@@ -113,7 +113,7 @@ server <- function(input, output, session) {
   }, ignoreInit = TRUE)
 
   # column heading shown in the table and in downloads
-  public_names <- function(d) setnames(copy(d), "gbd_cause", "cause", skip_absent = TRUE)
+  public_names <- function(d) { d <- setnames(copy(d), "gbd_cause", "cause", skip_absent = TRUE); if ("method" %in% names(d)) d[, method := method_label(as.character(method))]; d[] }
 
   search_rows <- function(d, code) {
     q <- tolower(trimws(input$find))
