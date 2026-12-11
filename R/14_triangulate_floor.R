@@ -3,23 +3,44 @@
 # -----------------------------------------------------------------------------
 # Rule: keep the Consensus estimate where it is the higher value; where another
 # source is higher, raise the estimate to that source. It is never below
-# Consensus. Sources, applied in this order:
+# Consensus, EXCEPT where a programme register holds the count itself (below),
+# which sets the figure. Sources, applied in this order:
 #   cases  : (a1) per condition and county - SHA claims distinct patients, by
 #                county of treating facility (as observed, NOT scaled to a year)
 #            (a2) per condition, national - utilisation unique patients (12 months,
 #                lower bound; no county split) and the SHA claims national count
 #                (which includes patients with no county)
-#            (b) per county - TB notifications (Tuberculosis) and HIV programme
-#                register (HIV/AIDS)
+#            (b) per county - programme-specific data SET the cases of that county
+#                and cause to the programme count, up or down: TB notifications,
+#                with the TIBU register replacing the KHIS aggregate where a
+#                register exists (e.g. Kirinyaga)
+#            (b2) national anchors (config/triangulation_anchors.csv) - HIV/AIDS:
+#                people living with HIV set to the national figure, shared to
+#                counties by people currently on ART (KHIS MOH 731, R/23_hiv_on_art.R),
+#                with the per-capita median filling any county it lacks
 #   deaths : per GBD cause, national - KNBS registered deaths adjusted for
 #            registration completeness; most detailed causes first, then parents
+#            Then per county: never fewer deaths than were registered there
 # A national floor is shared to counties in proportion to the values at that step.
 # YLD moves with cases, YLL with deaths. Conditions that appear only in another
 # source (no tracker record anywhere) are not added. Deaths cannot be raised for a cause
 # whose conditions have no deaths at all (nothing to share them by).
 # =============================================================================
 
-bod_triangulate_floor <- function(E, tri, programme, knbs_nodes, cond_node, gbd, popck, claims_cells = NULL, dw = NULL) {
+# County weights for sharing a national anchor: register counts where a county has one,
+# otherwise population times the median register count per person of the counties that do.
+bod_anchor_weights <- function(register, popck) {
+  library(data.table)
+  pw <- as.data.table(popck)[, .(p = mean(population)), by = ck]
+  r <- data.table(ck = names(register), n = as.numeric(unlist(register)))[is.finite(n) & n > 0]
+  pw[, w := r$n[match(ck, r$ck)]]
+  rate <- median(pw[!is.na(w), w / p])
+  pw[is.na(w), w := p * rate]
+  setNames(pw$w, pw$ck)
+}
+
+bod_triangulate_floor <- function(E, tri, programme, knbs_nodes, cond_node, gbd, popck, claims_cells = NULL, dw = NULL, anchors = NULL,
+                                  floors = NULL, county_share = NULL, county_min = NULL) {
   library(data.table)
   T_ <- copy(E[method == "Consensus", .(cond, ck, cases, deaths, yll, yld, dalys)])
   base <- T_[, .(cases0 = sum(cases, na.rm = TRUE), deaths0 = sum(deaths, na.rm = TRUE)), by = cond]
@@ -66,31 +87,65 @@ bod_triangulate_floor <- function(E, tri, programme, knbs_nodes, cond_node, gbd,
     log[[length(log) + 1]] <- up[, .(level = "condition", id = cond, measure = "cases", consensus = now, triangulated = floor, source)]
   }
 
-  # (b) county case floors from programme data
+  # (b) programme-specific county counts SET the cases of that county and cause (up or down),
+  #     keeping the mix of conditions the tracker shows; with no tracker cases, the national mix
+  set_county <- function(conds, ck_i, v, shares) {
+    rows <- which(T_$cond %in% conds & T_$ck == ck_i)
+    now <- sum(T_$cases[rows], na.rm = TRUE)
+    if (!is.finite(v) || abs(v - now) < 1e-9) return(0L)
+    if (now > 0) {
+      set(T_, rows, "cases", T_$cases[rows] * (v / now))
+    } else if (v > 0 && sum(shares$w) > 0) {
+      main <- shares$cond[which.max(shares$w)]
+      j <- which(T_$cond == main & T_$ck == ck_i)
+      if (length(j)) set(T_, j, "cases", v) else
+        T_ <<- rbind(T_, data.table(cond = main, ck = ck_i, cases = v, deaths = 0, yll = 0, yld = NA_real_, dalys = NA_real_, fc = 1, fd = 1))
+    } else return(0L)
+    1L
+  }
   for (p in programme) {
     conds <- unique(cond_node[cond_node$node == p$node, ]$cond)
+    for (x in p$exclude) conds <- conds[!startsWith(conds, x)]        # complications the programme count does not describe
     vals <- data.table(ck = names(p$value), v = as.numeric(unlist(p$value)))
     before <- T_[cond %in% conds, sum(cases, na.rm = TRUE)]
     shares <- T_[cond %in% conds, .(w = sum(cases, na.rm = TRUE)), by = cond]
-    for (i in seq_len(nrow(vals))) {
-      rows <- which(T_$cond %in% conds & T_$ck == vals$ck[i])
-      now <- sum(T_$cases[rows], na.rm = TRUE)
-      if (!is.finite(vals$v[i]) || vals$v[i] <= now) next
-      if (now > 0) {
-        k <- vals$v[i] / now
-        set(T_, rows, "cases", T_$cases[rows] * k)
-      } else if (sum(shares$w) > 0) {       # county has no tracker cases: use the national mix of conditions
-        main <- shares$cond[which.max(shares$w)]
-        j <- which(T_$cond == main & T_$ck == vals$ck[i])
-        if (length(j)) set(T_, j, "cases", vals$v[i]) else
-          T_ <- rbind(T_, data.table(cond = main, ck = vals$ck[i], cases = vals$v[i], deaths = 0, yll = 0, yld = NA_real_, dalys = NA_real_, fc = 1, fd = 1))
-      }
-    }
-    log[[length(log) + 1]] <- data.table(level = "cause (county floors)", id = p$node, measure = "cases", consensus = before,
-                                         triangulated = T_[cond %in% conds, sum(cases, na.rm = TRUE)], source = p$source)
+    n_set <- sum(vapply(seq_len(nrow(vals)), function(i) set_county(conds, vals$ck[i], vals$v[i], shares), 1L))
+    log[[length(log) + 1]] <- data.table(level = "cause (county counts set)", id = p$node, measure = "cases", consensus = before,
+                                         triangulated = T_[cond %in% conds, sum(cases, na.rm = TRUE)], source = p$source, counties_raised = n_set)
   }
 
-  # (c) death floors by cause, most detailed level first
+  # (b2) national anchors: the national count is set, shared to counties by the weights given
+  for (a in anchors) {
+    conds <- unique(cond_node[cond_node$node == a$node, ]$cond)
+    w <- a$weights[popck$ck[!duplicated(popck$ck)]]; w[is.na(w)] <- 0
+    vals <- data.table(ck = names(w), v = a$target * as.numeric(w) / sum(w))
+    before <- T_[cond %in% conds, sum(cases, na.rm = TRUE)]
+    shares <- T_[cond %in% conds, .(w = sum(cases, na.rm = TRUE)), by = cond]
+    n_set <- sum(vapply(seq_len(nrow(vals)), function(i) set_county(conds, vals$ck[i], vals$v[i], shares), 1L))
+    log[[length(log) + 1]] <- data.table(level = "cause (national figure set)", id = a$node, measure = "cases", consensus = before,
+                                         triangulated = T_[cond %in% conds, sum(cases, na.rm = TRUE)], source = a$source, counties_raised = n_set)
+  }
+
+  # (b3) other county counts (dialysis, surgery, programme reports): raise only, by ICD-11 prefix
+  all_conds <- unique(c(T_$cond, cond_node$cond))
+  for (fl in floors) {
+    conds <- all_conds[Reduce(`|`, lapply(fl$codes, function(p) startsWith(all_conds, p)))]
+    if (!length(conds)) conds <- fl$codes[1]
+    vals <- data.table(ck = names(fl$value), v = as.numeric(fl$value))[ck %in% popck$ck]
+    before <- T_[cond %in% conds, sum(cases, na.rm = TRUE)]
+    shares <- T_[cond %in% conds, .(w = sum(cases, na.rm = TRUE)), by = cond]
+    if (!nrow(shares) || sum(shares$w) <= 0) shares <- data.table(cond = conds[1], w = 1)
+    now <- T_[cond %in% conds, .(n = sum(cases, na.rm = TRUE)), by = ck]
+    vals[, n := fcoalesce(now$n[match(ck, now$ck)], 0)]
+    up <- vals[v > n + 0.5]
+    n_set <- if (nrow(up)) sum(vapply(seq_len(nrow(up)), function(i) set_county(conds, up$ck[i], up$v[i], shares), 1L)) else 0L
+    log[[length(log) + 1]] <- data.table(level = "code group x county (raised only)", id = paste(fl$codes, collapse = ";"), measure = "cases", consensus = before,
+                                         triangulated = T_[cond %in% conds, sum(cases, na.rm = TRUE)], source = fl$source, counties_raised = n_set)
+  }
+
+  # (c) death floors by cause, most detailed level first. The added deaths go to the
+  # counties that fall short of their share of expected deaths (KNBS completeness file),
+  # so counties that already report many deaths are not inflated further.
   if (length(knbs_nodes)) {
     ids <- setdiff(names(knbs_nodes), "ALL")
     ids <- ids[order(-gbd$level[match(ids, gbd$cause_key)])]
@@ -99,13 +154,52 @@ bod_triangulate_floor <- function(E, tri, programme, knbs_nodes, cond_node, gbd,
       rows <- which(T_$cond %in% conds)
       now <- sum(T_$deaths[rows], na.rm = TRUE); target <- knbs_nodes[[n]]$adj
       if (!length(target) || !is.finite(target) || target <= now) next
-      if (now > 0) {
+      if (now > 0 && is.null(county_share)) {
         k <- target / now
         set(T_, rows, "deaths", T_$deaths[rows] * k); set(T_, rows, "yll", T_$yll[rows] * k)
+      } else if (now > 0) {
+        sh <- county_share[unique(popck$ck)]; sh[is.na(sh)] <- 0; sh <- sh / sum(sh)
+        have <- T_[rows, .(d = sum(deaths, na.rm = TRUE)), by = ck]
+        gap <- pmax(target * sh - fcoalesce(have$d[match(names(sh), have$ck)], 0), 0)
+        add <- (target - now) * gap / sum(gap)
+        yll_per <- sum(T_$yll[rows], na.rm = TRUE) / now
+        nat <- T_[rows, .(d = sum(deaths, na.rm = TRUE), y = sum(yll, na.rm = TRUE)), by = cond][d > 0]
+        new_rows <- list()
+        for (c_i in names(add)[add > 0]) {
+          r_i <- rows[T_$ck[rows] == c_i]
+          d_i <- sum(T_$deaths[r_i], na.rm = TRUE)
+          if (d_i > 0) {                       # keep the county's own mix of conditions and ages
+            k <- (d_i + add[[c_i]]) / d_i
+            set(T_, r_i, "deaths", T_$deaths[r_i] * k); set(T_, r_i, "yll", T_$yll[r_i] * k)
+          } else {                             # no deaths recorded there: national mix of the cause
+            a_i <- add[[c_i]] * nat$d / sum(nat$d)
+            j <- match(paste(nat$cond, c_i), paste(T_$cond, T_$ck))
+            hit <- !is.na(j)
+            set(T_, j[hit], "deaths", a_i[hit]); set(T_, j[hit], "yll", a_i[hit] * yll_per)
+            if (any(!hit)) new_rows[[c_i]] <- data.table(cond = nat$cond[!hit], ck = c_i, cases = 0, deaths = a_i[!hit], yll = a_i[!hit] * yll_per, yld = NA_real_, dalys = NA_real_, fc = 1, fd = 1)
+          }
+        }
+        if (length(new_rows)) T_ <- rbindlist(c(list(T_), new_rows), use.names = TRUE, fill = TRUE)
       }
       log[[length(log) + 1]] <- data.table(level = "cause", id = n, measure = "deaths", consensus = now,
         triangulated = if (now > 0) target else 0, source = if (now > 0) "KNBS (completeness-adjusted)" else "KNBS: not applied, no tracker deaths")
     }
+  }
+  # (d) no county may have fewer deaths than were registered there. The county keeps
+  # its own mix of conditions; only the level is raised.
+  for (c_i in names(county_min)) {
+    r_i <- which(T_$ck == c_i); now <- sum(T_$deaths[r_i], na.rm = TRUE); target <- county_min[[c_i]]
+    if (!is.finite(target) || now <= 0 || target <= now) next
+    set(T_, r_i, "deaths", T_$deaths[r_i] * target / now); set(T_, r_i, "yll", T_$yll[r_i] * target / now)
+    log[[length(log) + 1]] <- data.table(level = "county (all causes)", id = c_i, measure = "deaths", consensus = now,
+      triangulated = target, source = "KNBS registered deaths in the county")
+  }
+  # intervals: national figures that carry a lower and upper bound scale each condition of that cause; other rows are points
+  T_[, `:=`(cases_lo = cases, cases_hi = cases)]
+  for (a in anchors) if (!is.null(a$lo) || !is.null(a$hi)) {
+    rows <- which(T_$cond %in% unique(cond_node[cond_node$node == a$node, ]$cond))
+    if (!is.null(a$lo)) set(T_, rows, "cases_lo", T_$cases[rows] * a$lo / a$target)
+    if (!is.null(a$hi)) set(T_, rows, "cases_hi", T_$cases[rows] * a$hi / a$target)
   }
   T_[, yld := cases * unname(dw[cond])]      # YLD follows cases wherever a disability weight exists
   T_[, dalys := yld + yll]
@@ -126,6 +220,9 @@ bod_triangulated_cells <- function(d, est, cons_e, claims_cells, years) {
   library(data.table)
   ny <- length(years); keys <- c("county", "age_group", "gender", "cond")
   x <- d[method == "Consensus"]
+  # sex-specific conditions (config/sex_specific_conditions.csv) only in the possible sex, in tracker cells and claims alike
+  nd <- bod_sex_need(x$cond); x[!is.na(nd), gender := nd[!is.na(nd)]]
+  if (nrow(claims_cells)) { claims_cells <- data.table::copy(claims_cells); nd <- bod_sex_need(claims_cells$cond); claims_cells[!is.na(nd), sex := nd[!is.na(nd)]] }
   nm <- unique(x[, .(ck = .ckey(county), county)])
   cnames <- unique(data.table(ck = .ckey(nm$county), county = nm$county), by = "ck")
   x[, ck := .ckey(county)]
@@ -157,7 +254,7 @@ bod_triangulated_cells <- function(d, est, cons_e, claims_cells, years) {
   a[, base_c := ec * share(cc, rec, cl, natmix, ck, cond)]
   a[, base_d := ed * share(dd, cc, rec, natmix, ck, cond)]
   a[, base_y := ey * share(yy, dd, rec, natmix, ck, cond)]
-  a[, add_c := (tc - ec) * share(pmax(cl - base_c, 0), base_c, cl, natmix, ck, cond)]
+  a[, add_c := (tc - ec) * fifelse(tc < ec, share(base_c, cc, rec, natmix, ck, cond), share(pmax(cl - base_c, 0), base_c, cl, natmix, ck, cond))]
   a[, add_d := (td - ed) * share(base_d, base_c, rec, natmix, ck, cond)]
   a[, add_y := (ty - ey) * share(base_y, base_d, base_c, natmix, ck, cond)]
   a[, id := .I]
@@ -170,7 +267,10 @@ bod_triangulated_cells <- function(d, est, cons_e, claims_cells, years) {
   for (v in c("c1", "d1", "y1", "records")) set(grid, which(is.na(grid[[v]])), v, 0)
   # v1 / tot sums to ny over the years, so the yearly values average to the annual figure
   part <- function(v1, tot, base) fifelse(tot > 0, v1 / tot * base, base)
-  grid[, `:=`(cases = pmax(part(c1, cc, base_c) + add_c, 0), deaths = pmax(part(d1, dd, base_d) + add_d, 0), yll = pmax(part(y1, yy, base_y) + add_y, 0))]
+  # a figure set BELOW Consensus scales every yearly cell by the same ratio (subtracting an equal
+  # amount from each year would leave negative cells, and clipping those would inflate the total)
+  low <- function(p, base, add) fifelse(add < 0 & base > 0, p * pmax(base + add, 0) / base, p + add)
+  grid[, `:=`(cases = pmax(low(part(c1, cc, base_c), base_c, add_c), 0), deaths = pmax(part(d1, dd, base_d) + add_d, 0), yll = pmax(part(y1, yy, base_y) + add_y, 0))]
   # records for small-cell suppression: tracker records plus claims patients (split across years)
   grid[, records := as.integer(records + cl %/% ny + (match(Year, years) <= cl %% ny))]
   grid <- grid[records > 0 | cases > 0 | deaths > 0]

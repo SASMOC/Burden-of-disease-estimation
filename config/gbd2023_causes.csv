@@ -30,27 +30,27 @@ level,cause_name,parent,icd11_prefixes
 3,Upper respiratory infections,Respiratory infections and tuberculosis,ca00;ca01;ca02;ca03;ca04;ca05;ca06;ca07;ca08;ca09;ca0a
 3,Otitis media,Respiratory infections and tuberculosis,ab0;aa8
 3,Tuberculosis,Respiratory infections and tuberculosis,1b1
-3,Diarrhoeal diseases,Enteric infections,1a01;1a02;1a03;1a04;1a05;1a06;1a08;1a0;1a2;1a3;1a4;1f60;1a8z
-3,Typhoid and paratyphoid,Enteric infections,1a07
+3,Diarrhoeal diseases,Enteric infections,1a01;1a02;1a03;1a04;1a05;1a06;1a0;1a2;1a3;1a4;1f60;1a8z
+3,Typhoid and paratyphoid,Enteric infections,1a07;1a08
 3,Cholera,Enteric infections,1a00
 3,Invasive non-typhoidal Salmonella,Enteric infections,1a09
 3,Other intestinal infectious diseases,Enteric infections,1a0y;1a0z
-3,Malaria,Neglected tropical diseases and malaria,1f40;1f41;1f42;1f43;1f44;1f45
+3,Malaria,Neglected tropical diseases and malaria,1f40;1f41;1f42;1f43;1f44;1f45;1f4y;1f4z
 3,Chagas disease,Neglected tropical diseases and malaria,1f53
 3,Leishmaniasis,Neglected tropical diseases and malaria,1f54;1f55;1f56
 3,African trypanosomiasis,Neglected tropical diseases and malaria,1f51
 3,Schistosomiasis,Neglected tropical diseases and malaria,1f86
 3,Lymphatic filariasis,Neglected tropical diseases and malaria,1f66
-3,Onchocerciasis,Neglected tropical diseases and malaria,1f64
-3,Cysticercosis,Neglected tropical diseases and malaria,1f7
-3,Echinococcosis,Neglected tropical diseases and malaria,1f72
+3,Onchocerciasis,Neglected tropical diseases and malaria,1f6a
+3,Cysticercosis,Neglected tropical diseases and malaria,1f70
+3,Echinococcosis,Neglected tropical diseases and malaria,1f73
 3,Soil-transmitted helminthiases,Neglected tropical diseases and malaria,1f6;1f8
 3,Dengue,Neglected tropical diseases and malaria,1d2
 3,Rabies,Neglected tropical diseases and malaria,1c82
 3,Yellow fever,Neglected tropical diseases and malaria,1d47
 3,Leprosy,Neglected tropical diseases and malaria,1b20
-3,Trachoma,Neglected tropical diseases and malaria,1d9
-3,Other neglected tropical diseases,Neglected tropical diseases and malaria,1f9;1g0;1g1;1g2;1e1
+3,Trachoma,Neglected tropical diseases and malaria,1c23
+3,Other neglected tropical diseases,Neglected tropical diseases and malaria,1f7;1f9;1g0;1g1;1g2;1e1
 3,Meningitis,Other infectious diseases,1b0;1c1;1d0
 3,Encephalitis,Other infectious diseases,1c8;1d00;1d01
 3,Diphtheria,Other infectious diseases,1c17
@@ -65,7 +65,7 @@ level,cause_name,parent,icd11_prefixes
 3,Maternal disorders,Maternal and neonatal disorders,j
 3,Neonatal disorders,Maternal and neonatal disorders,k
 3,Protein-energy malnutrition,Nutritional deficiencies,5b5;5b6;5b7
-3,Iodine deficiency,Nutritional deficiencies,5b5a
+3,Iodine deficiency,Nutritional deficiencies,5b5k.3
 3,Vitamin A deficiency,Nutritional deficiencies,5b55
 3,Other nutritional deficiencies,Nutritional deficiencies,5b;5c1;5c2;5c3
 3,Lip and oral cavity cancer,Neoplasms,2b60;2b61;2b62;2b63;2b64
@@ -77,7 +77,7 @@ level,cause_name,parent,icd11_prefixes
 3,Liver cancer,Neoplasms,2c12
 3,Gallbladder and biliary tract cancer,Neoplasms,2c13;2c14;2c15
 3,Pancreatic cancer,Neoplasms,2c10
-3,Larynx cancer,Neoplasms,2c20
+3,Larynx cancer,Neoplasms,2c23
 3,Tracheal bronchus and lung cancer,Neoplasms,2c25
 3,Malignant skin melanoma,Neoplasms,2c30
 3,Non-melanoma skin cancer,Neoplasms,2c31;2c32;2c33;2c34;2c35
@@ -105,11 +105,11 @@ level,cause_name,parent,icd11_prefixes
 3,Non-rheumatic valvular heart disease,Cardiovascular diseases,bb8;bb9;bc0
 3,Cardiomyopathy and myocarditis,Cardiovascular diseases,bc4;bb2
 3,Atrial fibrillation and flutter,Cardiovascular diseases,bc81
-3,Aortic aneurysm,Cardiovascular diseases,bd5
+3,Aortic aneurysm,Cardiovascular diseases,bd50
 3,Peripheral artery disease,Cardiovascular diseases,bd4
 3,Endocarditis,Cardiovascular diseases,bb4
 3,Heart failure and other cardiovascular diseases,Cardiovascular diseases,b
-3,Chronic obstructive pulmonary disease,Chronic respiratory diseases,ca22;ca2
+3,Chronic obstructive pulmonary disease,Chronic respiratory diseases,ca21;ca22
 3,Asthma,Chronic respiratory diseases,ca23
 3,Pneumoconiosis,Chronic respiratory diseases,ca60;ca61;ca62;ca63
 3,Interstitial lung disease and pulmonary sarcoidosis,Chronic respiratory diseases,cb0
@@ -150,7 +150,7 @@ level,cause_name,parent,icd11_prefixes
 3,Dermatitis,Skin and subcutaneous diseases,ea8
 3,Psoriasis,Skin and subcutaneous diseases,ea90
 3,Bacterial skin diseases,Skin and subcutaneous diseases,1b7;ea0
-3,Scabies,Skin and subcutaneous diseases,1g00
+3,Scabies,Skin and subcutaneous diseases,1g04
 3,Fungal skin diseases,Skin and subcutaneous diseases,1f2
 3,Viral skin diseases,Skin and subcutaneous diseases,1e7
 3,Acne vulgaris,Skin and subcutaneous diseases,ed80
@@ -167,10 +167,10 @@ level,cause_name,parent,icd11_prefixes
 3,Other vision loss,Sense organ diseases,9
 3,Age-related and other hearing loss,Sense organ diseases,ab5;ab3;aa
 3,Other sense organ diseases,Sense organ diseases,a
-3,Rheumatoid arthritis,Musculoskeletal disorders,fa2
-3,Osteoarthritis,Musculoskeletal disorders,fa0;fa1
-3,Low back pain,Musculoskeletal disorders,fb5
-3,Neck pain,Musculoskeletal disorders,fb4
+3,Rheumatoid arthritis,Musculoskeletal disorders,fa20
+3,Osteoarthritis,Musculoskeletal disorders,fa0
+3,Low back pain,Musculoskeletal disorders,me84.2
+3,Neck pain,Musculoskeletal disorders,me84.0
 3,Gout,Musculoskeletal disorders,fa25
 3,Other musculoskeletal disorders,Musculoskeletal disorders,f
 3,Congenital heart anomalies,Other non-communicable diseases,la8;la9
@@ -179,32 +179,32 @@ level,cause_name,parent,icd11_prefixes
 3,Down syndrome,Other non-communicable diseases,ld40
 3,Other chromosomal abnormalities,Other non-communicable diseases,ld4;ld5;ld6;ld7
 3,Other congenital birth defects,Other non-communicable diseases,l
-3,Sickle cell disorders,Other non-communicable diseases,3a51;3a50;3a5
-3,Thalassaemias,Other non-communicable diseases,3a60
-3,Haemoglobinopathies and haemolytic anaemias,Other non-communicable diseases,3a6;3a7
+3,Sickle cell disorders,Other non-communicable diseases,3a51
+3,Thalassaemias,Other non-communicable diseases,3a50
+3,Haemoglobinopathies and haemolytic anaemias,Other non-communicable diseases,3a5;3a6;3a7
 3,Iron-deficiency anaemia,Other non-communicable diseases,3a00
 3,Other anaemias,Other non-communicable diseases,3a
 3,Endocrine metabolic blood and immune disorders,Other non-communicable diseases,3;4;5
 3,Oral disorders,Other non-communicable diseases,da0
 3,Gynaecological diseases,Other non-communicable diseases,ga
-3,Sudden infant death syndrome,Other non-communicable diseases,mb4
+3,Sudden infant death syndrome,Other non-communicable diseases,mh11
 3,Symptoms signs and ill-defined conditions,Other non-communicable diseases,m;q;r;v;x
-3,Road injuries,Transport injuries,pa
-3,Other transport injuries,Transport injuries,
-3,Falls,Unintentional injuries,pb
-3,Drowning,Unintentional injuries,
-3,Fire heat and hot substances,Unintentional injuries,nd9;ne0;ne1;ne2
-3,Poisonings,Unintentional injuries,ne6
-3,Exposure to mechanical forces,Unintentional injuries,pc
+3,Road injuries,Transport injuries,pa0;pa1;pa2
+3,Other transport injuries,Transport injuries,pa3;pa4;pa5
+3,Falls,Unintentional injuries,pa6
+3,Drowning,Unintentional injuries,pa90;pa91
+3,Fire heat and hot substances,Unintentional injuries,nd9;ne0;ne1;ne2;pb1
+3,Poisonings,Unintentional injuries,ne6;pb2;pb3
+3,Exposure to mechanical forces,Unintentional injuries,pa7;pa8
 3,Adverse effects of medical treatment,Unintentional injuries,ne8;pk8;pk9;pl
-3,Animal contact,Unintentional injuries,
-3,Foreign body,Unintentional injuries,nd7
+3,Animal contact,Unintentional injuries,pa75;pa78
+3,Foreign body,Unintentional injuries,nd7;pb5
 3,Other unintentional injuries,Unintentional injuries,n;p
-3,Self-harm,Self-harm and interpersonal violence,pd3;pd4
-3,Interpersonal violence,Self-harm and interpersonal violence,pd5;pe;pf
-3,Conflict and terrorism,Self-harm and interpersonal violence,pj6;pk0;pk1;pk2;pk3;pk4;pk5;pk6
+3,Self-harm,Self-harm and interpersonal violence,pb8;pb9;pc;pd0;pd1;pd2;pd3
+3,Interpersonal violence,Self-harm and interpersonal violence,pd5;pd6;pd7;pd8;pd9;pe;pf0;pf1;pf2;pj2
+3,Conflict and terrorism,Self-harm and interpersonal violence,pj6;pj7;pj8;pj9;pk0;pk1;pk2;pk3;pk4;pk5;pk6
 3,Legal intervention,Self-harm and interpersonal violence,pj4
 3,Exposure to forces of nature,Self-harm and interpersonal violence,pj0
 4,Diabetes mellitus type 1,Diabetes mellitus,5a10
 4,Diabetes mellitus type 2,Diabetes mellitus,5a11
-4,Diabetes mellitus other and unspecified,Diabetes mellitus,5a1;5a0
+4,Diabetes mellitus other and unspecified,Diabetes mellitus,5a12;5a13;5a14;5a1;5a2;bd54

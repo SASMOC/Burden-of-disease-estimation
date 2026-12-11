@@ -1,0 +1,42 @@
+use,label,file,format,select,codes,years,definition
+1,"Renal dialysis patients (SHA claims)",claims data /SHA-16_Renal_by_Intervention_County_Year_Gender_Age.xlsx,sha16,SHA-16-001;SHA-16-002;SHA-16-004,gb61,2025,Unique patients on haemodialysis or haemodiafiltration or peritoneal dialysis
+1,"Cataract surgery (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,^Cataract extraction,9b10,2025,Patients operated
+1,"Appendicectomy (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,Appendicectomy|Appendicectomy|aparascopic Appendic,db10;db11,2025,Patients operated
+1,"Hernia repair (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,herniorrhaphy|Herniotomy|hernia,dd5,2025,Patients operated
+1,"Cholecystectomy (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,holecystectomy,dc1,2025,Patients operated
+1,"Prostatectomy for enlarged prostate (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,^Trans Urethral Resection of Prostate|^Open Prostatectomy,ga90,2025,Patients operated
+1,"Haemorrhoidectomy (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,^Haemorrhoidectomy,db60,2025,Patients operated
+1,"Hydrocele repair (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,hydrocele,gb00,2025,Patients operated
+1,"Tonsil and adenoid surgery (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,onsillectomy|^Adenoidectomy,ca0f,2025,Patients operated
+1,"Thyroidectomy (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,^Thyroidectomy,5a0,2025,Patients operated
+1,"Myomectomy for fibroids (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,Myomectomy,2e86,2025,Patients operated
+1,"Ectopic pregnancy surgery (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,Ectopic Pregnancy,ja01,2025,Patients operated
+1,"Knee replacement (SHA claims)",claims data /SHA-19_Surgical_by_Intervention_County_Year_Gender_Age_data.xlsx,sha19,^Total knee replacement,fa01,2025,Patients operated
+1,"Stroke cases managed (KHIS MOH 750)",Data for analysis HBTAP/KHIS Aggregate data-stroke cases.csv,rows,MOH 750_No. of cerebral vascular accident,8b0;8b1;8b2,2024;2025,Cases managed in the year
+1,"Sickling test positives (KHIS MOH 706)",Data for analysis HBTAP/KHIS Aggregate county data-sickle cell .csv,rows,MOH 706_Sickling test Positive,3a51,2022;2023;2024;2025,Positive tests in the year (includes sickle trait)
+1,"Abortion diagnoses (KHIS)",Abortion data.csv,rows,Abortion,ja00;ja01;ja02;ja03;ja04;ja05,2022;2023;2024;2025,Diagnoses in the year
+1,"Substance and alcohol use disorders (KHIS MOH 744)",Alcohol and substance use disorder.csv,rows,Mental_Other Disorders due to substance use;Mental_Alcohol use Disorders_1,6c4;6c5,2024;2025,Cases in the year
+1,"Autism (KHIS)",Neurodevelopmental_data.csv,rows,Autism,6a02,2022;2023;2024;2025,Cases in the year
+1,"Amoebiasis diagnoses (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Amoebiasis,1a36,2022;2023;2024;2025,Diagnoses in the year (under five)
+1,"Chikungunya (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Chikungunya,1d40,2022;2023;2024;2025,Diagnoses in the year
+1,"Cutaneous leishmaniasis (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Cutaneous leishmaniasis,1f54,2022;2023;2024;2025,Diagnoses in the year
+1,"Down syndrome (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Down's syndrome,ld40,2022;2023;2024;2025,Diagnoses in the year
+1,"Diabetic foot (KHIS MOH 740)",khis_aggregates.csv,wide_year,MOH 740_No. of patients with diabetic foot (new diagnosis),bd54,2025,New diagnoses in the year
+1,"Cervical cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Cervical Cancer,2c77,2024;2025,Patients in the year
+1,"Breast cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Breast Cancer,2c6,2024;2025,Patients in the year
+1,"Prostate cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Prostate Cancer,2c82,2024;2025,Patients in the year
+1,"Oesophageal cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Oesophagus Cancer,2b70,2024;2025,Patients in the year
+1,"Stomach cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Stomach Cancer,2b72,2024;2025,Patients in the year
+1,"Colorectal cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Colorectal Cancer,2b90;2b91;2b92,2024;2025,Patients in the year
+1,"Liver cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Liver Cancer,2c12,2024;2025,Patients in the year
+1,"Ovarian cancer (KHIS)",Cancer_types reported_KHIS_aggregate.xls,rows,Ovary Cancer,2c73,2024;2025,Patients in the year
+0,"Arthritis and joint pains (KHIS), off: mixes many conditions",Surgical_BoD/Arthrities_jointpain.xls,rows,"Arthritis, Joint pains etc.",me82,2022;2023;2024;2025,Visits in the year
+1,"Pneumonia in under-fives (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Pneumonia;MOH 705A Rev 2020_ Severe pneumonia,ca40,2022;2023;2024;2025,Diagnoses in the year (under five)
+1,"Gastroenteritis in under-fives (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Gastroenterirtis,1a40,2022;2023;2024;2025,Diagnoses in the year (under five)
+1,"Dengue in under-fives (KHIS MOH 705A)",khis_aggregates.csv,wide_year,MOH 705A Rev 2020_ Dengue fever,1d2,2022;2023;2024;2025,Diagnoses in the year (under five)
+1,"Depressive disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Depressive disorders,6a70;6a71;6a72;6a73;6a7y;6a7z,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Schizophrenia and other psychotic disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Schizophrenia spectrum disorders_1;Mental_Other Psychotic disorders_1,6a2,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Bipolar disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Bipolar disorders,6a60;6a61;6a62;6a6y;6a6z,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Anxiety disorder diagnoses (KHIS outpatient)",ECT_data_KHIS_aggregate.csv,rows,Mental_Anxiety disorders,6b0,2023;2024;2025,Diagnoses in the year (new and revisits)
+1,"Refractive errors including presbyopia (KHIS MOH 735)",data.csv,rows,MoH_735_2023 Presbyopia;MoH_735_2023 Refractive Errors(others),9d00,2024;2025,Cases seen at eye clinics in the year
+1,"Leprosy (KHIS MOH 758)",khis_aggregates.csv,wide_year,MOH 758 - NTD  Leprosy,1b20,2024;2025,Cases in the year (few reporting counties)

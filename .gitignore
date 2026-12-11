@@ -14,3 +14,7 @@ incoming/
 dashboard/index.html
 dashboard/lib/
 !config/*.csv
+
+# API keys (Shiny assistant)
+.Renviron
+**/.Renviron

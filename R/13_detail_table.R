@@ -16,7 +16,7 @@
 
 BOD_DETAIL <- "Outputs/bod_detail_county_year_age_sex.parquet"
 
-bod_detail <- function(years, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = NULL, level_chars = 4, tri = NULL) {
+bod_detail <- function(years, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = NULL, level_chars = 4, tri = NULL, aligned = NULL) {
   library(data.table)
   r <- bod_reference(years)
   s <- as.data.table(readRDS(BOD_STORE))[Year %in% years & !is.na(county) & !is.na(Final_Code) &
@@ -40,7 +40,7 @@ bod_detail <- function(years, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = 
   cells <- NULL; long <- vector("list", length(w))
   for (i in seq_along(w)) {
     wt <- w[[i]]
-    v <- fifelse(is.na(wt) | wt == 0, 0, round(a$n / wt))
+    v <- round(a$n / bod_w(wt))
     x <- a[, ..keys]
     x[, `:=`(records = a$n, cases = v * (a$mode == "Morbidity"), deaths = v * (a$mode == "Mortality"),
              yll = v * (a$mode == "Mortality") * fcoalesce(a$le, 0))]
@@ -59,7 +59,11 @@ bod_detail <- function(years, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = 
   # Triangulated: tri = list(est, consensus, cells), see R/14_triangulate_floor.R
   if (!is.null(tri)) {
     tc <- bod_triangulated_cells(d, tri$est, tri$consensus, tri$cells, years)
-    d <- rbindlist(list(d, tc), use.names = TRUE); rm(tc); gc(verbose = FALSE)
+    # Consensus cells aligned to the county table (which includes the Bayesian fits)
+    none <- data.table(cond = character(), ck = character(), sex = character(), age_group = character(), patients = numeric())
+    ce <- bod_triangulated_cells(d, tri$consensus, tri$consensus, none, years)[, method := "Consensus"]
+    d <- rbindlist(list(d[method != "Consensus"], ce, tc), use.names = TRUE); rm(tc, ce); gc(verbose = FALSE)
+    if (!is.null(aligned)) d <- bod_align_detail(d, aligned)   # programme cases in every method (R/26)
   }
 
   # YLD / DALYs only where a disability weight exists (never guessed)
@@ -104,7 +108,7 @@ r_population <- function() {
 # up to the dashboard's Bayesian totals. Single-year values.
 BOD_DETAIL_BAYES <- "Outputs/bod_detail_bayes_county_year_ageband.parquet"
 bod_detail_bayes <- function(years, county_est = readRDS(BOD_COUNTY)$est, cells_dir = BOD_BAYES_CELLS,
-                             out = BOD_DETAIL_BAYES, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = NULL, level_chars = 4) {
+                             out = BOD_DETAIL_BAYES, ref_snapshot = readRDS(BOD_REFSNAP), gbd_lookup = NULL, level_chars = 4, aligned = NULL) {
   library(data.table)
   files <- list.files(cells_dir, "\\.rds$", full.names = TRUE)
   if (!length(files)) { cat("[detail] no Bayesian year and age results yet (they are saved when the models are refitted)\n"); return(invisible(NULL)) }
@@ -115,6 +119,7 @@ bod_detail_bayes <- function(years, county_est = readRDS(BOD_COUNTY)$est, cells_
   d <- merge(d, ok, by = c("cond", "ck"))
   dcols <- grep("^(deaths|yll|dalys)", names(d), value = TRUE)
   d[has_deaths == FALSE, (dcols) := NA_real_]
+  # fitted conditions already carry the adjusted cases (fitted on them): not rescaled
   # tracker records behind each row (for hiding small values); not the weighted counts the model is fitted to
   s <- as.data.table(readRDS(BOD_STORE))[Year %in% years & !is.na(county) & !is.na(Final_Code) & mode %in% c("Morbidity", "Mortality")]
   s[, `:=`(cond = substr(Final_Code, 1, level_chars), ck = .ckey(county), age_band = .age_band(age_group))]

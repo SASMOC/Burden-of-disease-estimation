@@ -9,14 +9,11 @@
 #     estimates for county-condition pairs with no tracker record, about 0.1% of
 #     cases, cannot be split and are not included.)
 # =============================================================================
-EX_METHODS <- c("Consensus", "Triangulated", "Unadjusted", "M1_Facility", "M2_Catchment", "M3_BedCapacity", "M1b_Level4_6", "M5_MOH718", "Bayesian")
 EX_METRICS <- c("Cases per year" = "cases", "Deaths per year" = "deaths", "YLL per year" = "yll",
                 "YLD per year" = "yld", "DALYs per year" = "dalys", "Prevalence per 100,000" = "prevalence_per_100k",
                 "Mortality per 100,000" = "mortality_per_100k", "YLL rate per 100,000" = "yll_rate_per_100k",
                 "YLD rate per 100,000" = "yld_rate_per_100k", "DALY rate per 100,000" = "daly_rate_per_100k")
 EX_DIMS <- c("County" = "county", "Year" = "year", "Age group" = "age_group", "Sex" = "sex", "Condition" = "condition")
-EX_AGES <- AGES
-EX_SEXES <- c("female", "male", "intersex", "Unknown")
 EX_PAL <- c("#27aae1", "#fe7501", "#084887", "#efca08", "#497048", "#006d77")
 EX_SEXCOL <- c(female = "#fe7501", male = "#27aae1", intersex = "#006d77", Unknown = "#9aa5b1")
 EX_BANDS <- c("0-4", "5-14", "15-29", "30-44", "45-59", "60+", "Unknown")
@@ -24,30 +21,48 @@ ex_band <- function(a) data.table::fcase(
   a %in% c("0 - 1", "1-4"), "0-4", a %in% c("5-9", "10-14"), "5-14", a %in% c("15-19", "20-24", "25-29"), "15-29",
   a %in% c("30-34", "35-39", "40-44"), "30-44", a %in% c("45-49", "50-54", "55-59"), "45-59",
   a %in% c("60-64", "65-69", "70-74", "75-79", "80+"), "60+", default = "Unknown")
+# method, year, age group and sex choices come from the data: load_choices() in loader.R
 ex_key <- function(x) tolower(gsub("[^A-Za-z]", "", x))
 ex_sum <- function(x) if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
 
-# one method's cells; kept in memory until the file changes or another method is chosen
-ex_store <- new.env()
-ex_load <- function(method) {
-  stamp <- paste(method, file.size(DET_FILE), as.numeric(file.mtime(DET_FILE)), as.numeric(file.mtime(CTY_FILE)))
-  if (identical(ex_store$stamp, stamp)) return(ex_store$data)
-  if (method == "Bayesian") { d <- ex_bayes(); ex_store$stamp <- stamp; ex_store$data <- d; return(d) }
+# one method's cells; cached by loader.R until the files change or another method is chosen
+ex_load <- function(method) memo("explorer", c("detail", "county"), function() {
+  f <- ex_cache_file(method)
+  if (fresh_file(f)) { message("explorer: prepared table for ", method); return(data.table::as.data.table(arrow::read_parquet(f))) }
+  message("explorer: building ", method, " from the detailed table (slow, needs memory)")
+  ex_prepare(method)
+}, key = method)
+ex_cache_file <- function(method) file.path(FILES$explorer_dir, paste0(gsub("[^A-Za-z0-9_]", "", method), ".parquet"))
+# text columns as factors: about a quarter less memory than text, and much less than scanning the detailed table
+ex_lean <- function(d) {
+  for (j in intersect(c("county", "ck", "age_group", "sex", "icd11_code", "condition", "gbd_cause"), names(d)))
+    data.table::set(d, j = j, value = factor(d[[j]]))
+  d[]
+}
+# run after each update (run_bod.R): one prepared table per method, and the filter choices
+ex_write_cache <- function() {
+  dir.create(FILES$explorer_dir, showWarnings = FALSE)
+  ch <- make_choices(); saveRDS(ch, file.path(FILES$explorer_dir, "choices.rds"))
+  for (m in ch$detail_methods) { arrow::write_parquet(ex_prepare(m), ex_cache_file(m)); gc() }
+  saveRDS(source_sizes(), file.path(FILES$explorer_dir, "sources.rds"))   # written last: marks the set complete
+  invisible(ch$detail_methods)
+}
+ex_prepare <- function(method) {
+  if (method == "Bayesian") return(ex_bayes())
   d <- detail_query(method)
   d[, c("population", "prevalence_per_100k", "mortality_per_100k", "daly_rate_per_100k", "method") := NULL]
   d[, ck := ex_key(county)]
   d[is.na(gbd_cause), gbd_cause := "Not mapped"]
-  d[is.na(condition), condition := icd11_code]
-  d[, condition := paste0(icd11_code, " - ", condition)]
-  if (method == "Consensus") d <- ex_align(d, cty_table()[method == "Consensus"])
-  ex_store$stamp <- stamp; ex_store$data <- d
-  d
+  # "CODE - name"; a code without a title shows the code alone
+  d[, condition := fifelse(is.na(condition) | tolower(condition) == tolower(icd11_code), toupper(icd11_code), paste0(toupper(icd11_code), " - ", condition))]
+  if (method == "Consensus") d <- ex_align(d, load_county()[method == "Consensus"])
+  ex_lean(d)
 }
 # The Bayesian model has county x condition annual averages only: no year, age or
 # sex. Each year is given the annual average so that sums over years return it.
 # Record counts (for hiding small values) come from the tracker.
 ex_bayes <- function() {
-  b <- data.table::copy(cty_table()[method == "Bayesian"])
+  b <- data.table::copy(load_county()[method == "Bayesian"])
   u <- detail_query("Unadjusted")
   u[, ck := ex_key(county)]
   rec <- u[, .(records = sum(records)), by = .(ck, icd11_code)]
@@ -61,7 +76,7 @@ ex_bayes <- function() {
   d <- b[rep(seq_len(nrow(b)), each = length(yrs))]
   d[, `:=`(year = rep(yrs, nrow(b)), age_group = "All ages", sex = "Both")]
   d[, records := as.integer(records %/% length(yrs) + (match(year, yrs) <= records %% length(yrs)))]
-  d[]
+  ex_lean(d)
 }
 ex_align <- function(d, target) {
   ny <- data.table::uniqueN(d$year)
@@ -81,42 +96,52 @@ ex_align <- function(d, target) {
   d
 }
 
-ex_pop <- function() read_cached(P("config", "knbs_population_projection.csv"), data.table::fread)
+ex_pop <- function() load_population()
 
 # f: list(years, counties, ages, sexes, causes, conds); an empty entry means "all"
-ex_filter <- function(d, f) {
-  keep <- rep(TRUE, nrow(d))
-  if (length(f$years)) keep <- keep & d$year %in% as.integer(f$years)
-  if (length(f$counties)) keep <- keep & d$county %in% f$counties
-  if (length(f$ages)) keep <- keep & d$age_group %in% f$ages
-  if (length(f$sexes)) keep <- keep & d$sex %in% f$sexes
-  if (length(f$causes)) keep <- keep & d$gbd_cause %in% f$causes
-  if (length(f$conds)) keep <- keep & d$condition %in% f$conds
-  d[keep]
+# row numbers of d that match f (NULL = every row); the table itself is never copied
+ex_rows <- function(d, f) {
+  keep <- NULL
+  add <- function(k) keep <<- if (is.null(keep)) k else keep & k
+  if (length(f$years)) add(d$year %in% as.integer(f$years))
+  if (length(f$counties)) add(d$county %in% f$counties)
+  if (length(f$ages)) add(d$age_group %in% f$ages)
+  if (length(f$sexes)) add(d$sex %in% f$sexes)
+  if (length(f$causes)) add(d$gbd_cause %in% f$causes)
+  if (length(f$conds)) add(d$condition %in% f$conds)
+  if (is.null(keep)) NULL else which(keep)
 }
+ex_filter <- function(d, f) { i <- ex_rows(d, f); if (is.null(i)) d else d[i] }
 
 # by: any of county, year, age_group, age_band, sex, condition (or none for one total row)
+# Grouped in place on the cached table (no copy of its millions of rows: the hosted app has 1 GB).
 ex_summarise <- function(d, pop, f, by = character(), suppress = TRUE) {
-  x <- ex_filter(d, f)
-  if (!nrow(x)) return(NULL)
+  i <- ex_rows(d, f)
+  if (!is.null(i) && !length(i)) return(NULL)
+  if (is.null(i)) i <- seq_len(nrow(d))
   years <- if (length(f$years)) as.integer(f$years) else sort(unique(d$year))
   ny <- if ("year" %in% by) 1 else length(years)
-  if ("age_band" %in% by) x[, age_band := ex_band(age_group)]
   # when ages or sexes are restricted or shown separately, rates use only rows that have a population
-  known <- rep(TRUE, nrow(x))
-  if (length(f$ages)) known <- known & x$age_group != "Unknown"
-  if (length(f$sexes)) known <- known & x$sex %in% c("female", "male")
-  x[, `:=`(rc = cases * known, rd = deaths * known, ry = yll * known, rl = yld * known, ra = dalys * known)]
-  vals <- c("cases", "deaths", "yll", "yld", "dalys", "rc", "rd", "ry", "rl", "ra")
-  g <- x[, c(list(records = sum(records)), lapply(.SD, ex_sum)), by = by, .SDcols = vals]
+  known <- rep(TRUE, nrow(d))
+  if (length(f$ages)) known <- known & d$age_group != "Unknown"
+  if (length(f$sexes)) known <- known & d$sex %in% c("female", "male")
+  byx <- lapply(by, function(b) if (b == "age_band") ex_band(d$age_group[i]) else d[[b]][i]); names(byx) <- by
+  if (!length(by)) byx <- list(.all = rep(1L, length(i)))   # always grouped: .I is then the row in d
+  all_rows <- length(i) == nrow(d)   # no filter: group the whole table without taking a subset
+  g <- d[if (all_rows) TRUE else i, .(records = sum(records), cases = ex_sum(cases), deaths = ex_sum(deaths), yll = ex_sum(yll), yld = ex_sum(yld),
+              dalys = ex_sum(dalys), rc = ex_sum(cases * known[.I]), rd = ex_sum(deaths * known[.I]), ry = ex_sum(yll * known[.I]),
+              rl = ex_sum(yld * known[.I]), ra = ex_sum(dalys * known[.I])), by = byx]
+  if (!length(by)) g[, .all := NULL]
+  for (b in intersect(by, c("county", "age_group", "sex", "condition"))) if (is.factor(g[[b]])) data.table::set(g, j = b, value = droplevels(g[[b]]))
 
   p <- pop[year %in% years]
   if (length(f$counties)) p <- p[ck %in% ex_key(f$counties)]
   if (length(f$ages)) p <- p[age_group %in% f$ages]
   if (length(f$sexes)) p <- p[sex %in% f$sexes]
   pby <- intersect(by, c("county", "year", "age_group", "age_band", "sex"))
-  if ("county" %in% pby) { p <- data.table::copy(p); p[, county := x$county[match(ck, x$ck)]] }
+  if ("county" %in% pby) { p <- data.table::copy(p); p[, county := as.character(d$county)[match(ck, as.character(d$ck))]] }
   if ("age_band" %in% pby) { p <- data.table::copy(p); p[, age_band := ex_band(age_group)] }
+  for (b in intersect(pby, names(g))) if (is.factor(g[[b]])) data.table::set(g, j = b, value = as.character(g[[b]]))
   if (length(pby)) {
     pp <- p[, .(py = sum(as.numeric(population))), by = pby]
     g <- merge(g, pp, by = pby, all.x = TRUE, sort = FALSE)
@@ -133,7 +158,7 @@ ex_summarise <- function(d, pop, f, by = character(), suppress = TRUE) {
 }
 
 ex_order <- function(g, by) {
-  if ("age_group" %in% by) g[, age_group := factor(age_group, EX_AGES)]
+  if ("age_group" %in% by) g[, age_group := factor(age_group, age_order(c(load_choices()$ages, as.character(age_group))))]
   if ("age_band" %in% by) g[, age_band := factor(age_band, EX_BANDS)]
   g
 }
@@ -144,23 +169,26 @@ ex_layout <- function(p, xt = "", yt = "", ...) plotly::layout(p, font = list(si
   legend = list(orientation = "h", y = 1.08), ...) |> plotly::config(displaylogo = FALSE)
 
 # ---- UI ----------------------------------------------------------------------
-explorer_ui <- function() {
+explorer_ui <- function(ch = load_choices()) {
+  meth <- unique(c(ch$methods, ch$detail_methods))
   layout_sidebar(
     sidebar = sidebar(width = 330,
-      selectInput("ex_method", "Method", EX_METHODS, "Consensus"),
+      selectInput("ex_method", "Method", method_choices(meth), pick(meth, "Triangulated")),
+      actionLink("ex_src", "ⓘ Triangulated sources"),
       selectInput("ex_metric", "Metric (map, charts, trends)", EX_METRICS, "cases"),
       selectizeInput("ex_counties", "County", NULL, multiple = TRUE, options = list(placeholder = "All counties")),
-      checkboxGroupInput("ex_years", "Year", 2022:2025, 2022:2025, inline = TRUE),
-      selectizeInput("ex_ages", "Age group", EX_AGES, multiple = TRUE, options = list(placeholder = "All ages")),
-      selectizeInput("ex_sexes", "Sex", EX_SEXES, multiple = TRUE, options = list(placeholder = "All")),
-      selectizeInput("ex_causes", "GBD cause", NULL, multiple = TRUE, options = list(placeholder = "All causes")),
+      checkboxGroupInput("ex_years", "Year", ch$years, ch$years, inline = TRUE),
+      selectizeInput("ex_ages", "Age group", ch$ages, multiple = TRUE, options = list(placeholder = "All ages")),
+      selectizeInput("ex_sexes", "Sex", ch$sexes, multiple = TRUE, options = list(placeholder = "All")),
+      selectizeInput("ex_causes", "Cause", NULL, multiple = TRUE, options = list(placeholder = "All causes")),
       selectizeInput("ex_conds", "Condition (ICD-11)", NULL, multiple = TRUE, options = list(placeholder = "All conditions")),
       checkboxInput("ex_suppress", "Hide values based on fewer than 5 records", TRUE),
-      helpText("Counts are yearly averages of the selected years. Rates use KNBS projected population. Bayesian has county and condition only: no year, age or sex. Triangulated adds SHA claims (county, age, sex) and other sources to Consensus. Consensus is about 0.1% below the dashboard, which also counts model estimates for places with no records. Confidential: hidden values can sometimes be worked out from totals.")),
+      helpText("Counts are yearly averages of the selected years. Rates use KNBS projected population. Bayesian has county and condition only: no year, age or sex. Triangulated adds SHA claims (county, age, sex) and other sources to Estimates from combined methods. Estimates from combined methods is about 0.1% below the dashboard, which also counts model estimates for places with no records. Confidential: hidden values can sometimes be worked out from totals.")),
     tags$style(".ex-box .value-box-area{padding:.6rem 1rem;gap:0} .ex-box .value-box-value{font-size:2.35rem;font-weight:700;margin:0} .ex-box .value-box-title{font-size:17px} .ex-box .value-box-title{margin:0}"),
     uiOutput("ex_boxes"),
     uiOutput("ex_bayes"),
     uiOutput("ex_tri"),
+    helpText("Where another source changes the case count (programme data such as TB, HIV, asthma and diabetes, SHA claims or service utilisation), every method shows the Triangulated cases. Methods differ in cases only where no other source applies. Deaths differ by method."),
     uiOutput("ex_note"),
     navset_card_underline(id = "ex_view", full_screen = TRUE, selected = "Table",
       nav_panel("Map", leaflet::leafletOutput("ex_map", height = 620)),
@@ -177,33 +205,43 @@ explorer_ui <- function() {
           "County (up to 6)" = "county", "Condition (up to 6)" = "condition"), inline = TRUE),
         plotly::plotlyOutput("ex_trend", height = "480px"),
         uiOutput("ex_records"),
-        helpText("Observed years only. A change over time can reflect changes in reporting or coverage as well as in disease. The forecast to 2030 is on the Dashboard tab."))
+        helpText("Observed years only. A change over time can reflect changes in reporting or coverage as well as in disease. Projections are on the Forecast tab."))
     ))
 }
 
 # ---- server ------------------------------------------------------------------
 explorer_server <- function(input, output, session, version) {
+  # every choice is refreshed from the data after each rebuild, keeping what is still valid
   observe({
-    version()
-    if (!file.exists(DET_FILE)) return()
-    k <- dplyr::collect(dplyr::distinct(dplyr::select(arrow::open_dataset(DET_FILE), county, year)))
-    yrs <- sort(unique(k$year))
-    updateSelectizeInput(session, "ex_counties", choices = sort(unique(k$county)), selected = isolate(input$ex_counties))
-    updateCheckboxGroupInput(session, "ex_years", choices = yrs, selected = yrs, inline = TRUE)
+    version(); ch <- load_choices()
+    meth <- unique(c(ch$methods, ch$detail_methods)); m <- isolate(input$ex_method)
+    updateSelectInput(session, "ex_method", choices = method_choices(meth), selected = if (isTRUE(m %in% meth)) m else pick(meth, "Triangulated"))
+    updateSelectizeInput(session, "ex_counties", choices = ch$counties, selected = intersect(isolate(input$ex_counties), ch$counties))
+    updateCheckboxGroupInput(session, "ex_years", choices = ch$years, selected = ch$years, inline = TRUE)
+    updateSelectizeInput(session, "ex_ages", choices = ch$ages, selected = intersect(isolate(input$ex_ages), ch$ages))
+    updateSelectizeInput(session, "ex_sexes", choices = ch$sexes, selected = intersect(isolate(input$ex_sexes), ch$sexes))
+  })
+  observeEvent(input$ex_src, showModal(tri_modal(conds = sub(" .*", "", input$ex_conds), causes = input$ex_causes)))
+  # the Triangulated entry names the data behind it for the condition, cause and metric chosen
+  observe({
+    version(); ch <- load_choices(); meth <- unique(c(ch$methods, ch$detail_methods))
+    lab <- method_choices(meth, conds = sub(" .*", "", input$ex_conds), causes = input$ex_causes, metric = input$ex_metric)
+    updateSelectInput(session, "ex_method", choices = lab, selected = if (isTRUE(isolate(input$ex_method) %in% meth)) isolate(input$ex_method) else pick(meth, "Triangulated"))
   })
   dat <- reactive({
     version()
-    validate(need(file.exists(DET_FILE), "Detailed table not found. Run the update first."))
+    validate(need(has_file("detail"), "Detailed table not found. Run the update first."))
+    req(input$ex_method)
     withProgress(message = "Loading data...", ex_load(input$ex_method))
   })
   observeEvent(dat(), {
     d <- dat()
-    updateSelectizeInput(session, "ex_causes", choices = sort(unique(d$gbd_cause)), selected = isolate(input$ex_causes), server = TRUE)
+    updateSelectizeInput(session, "ex_causes", choices = sort(unique(as.character(d$gbd_cause))), selected = isolate(input$ex_causes), server = TRUE)
   })
-  # the condition list follows the chosen GBD causes
+  # the condition list follows the chosen causes
   observe({
     d <- dat(); cs <- input$ex_causes
-    ch <- sort(unique(if (length(cs)) d$condition[d$gbd_cause %in% cs] else d$condition))
+    ch <- sort(unique(as.character(if (length(cs)) d$condition[d$gbd_cause %in% cs] else d$condition)))
     updateSelectizeInput(session, "ex_conds", choices = ch, selected = intersect(isolate(input$ex_conds), ch), server = TRUE)
   })
 
@@ -234,33 +272,24 @@ explorer_server <- function(input, output, session, version) {
       box("DALYs per year (partial)", t1$dalys, paste("YLD", ex_fmt(t1$yld, FALSE), "(partial)"), "#497048"))
   })
   output$ex_bayes <- renderUI(if (identical(input$ex_method, "Bayesian")) div(class = "alert alert-info py-2 mb-2",
-    "Bayesian: yearly averages by county and condition only. The year, age and sex filters and breakdowns do not apply. Where no model was fitted for a county and condition, the figure is the classical consensus."))
+    "Bayesian: yearly averages by county and condition only. The year, age and sex filters and breakdowns do not apply. Where no model was fitted for a county and condition, the figure is the classical combined estimate."))
   output$ex_tri <- renderUI(if (isTRUE(input$ex_method == "Triangulated")) div(class = "alert alert-info py-2 mb-2",
-    "Triangulated: Consensus raised where SHA claims or another source is higher. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
+    "Triangulated: Estimates from combined methods raised where SHA claims or another source is higher. TB cases follow programme notifications exactly (TIBU register where available, e.g. Kirinyaga), HIV cases are people living with HIV, set to the national figure (about 1.4 million, shared by people on ART in each county), and diabetes cases are people living with diabetes, set to the national figure (about 850,000, shared by outpatient diabetes diagnoses). Sex-specific conditions (for example prostate or cervical cancer, pregnancy and delivery) appear only in the possible sex. Claims cover April to November 2025 only, so the cases they add are the same in every year: do not read its trend as change over time. Claims also count people with insurance claims for check-ups and screening, not only illness."))
   output$ex_note <- renderUI({
-    x <- ex_filter(dat(), filt())
-    if (!nrow(x) || sum(x$cases) <= 0) return(NULL)
-    cover <- 100 * sum(x$cases[!is.na(x$yld)]) / sum(x$cases)
+    d <- dat(); i <- ex_rows(d, filt()); if (is.null(i)) i <- seq_len(nrow(d))
+    cs <- d$cases[i]
+    if (!length(i) || sum(cs) <= 0) return(NULL)
+    cover <- 100 * sum(cs[!is.na(d$yld[i])]) / sum(cs)
     if (cover >= 99.5) return(NULL)
     div(class = "alert alert-warning py-2 mb-2", sprintf(
       "YLD and DALYs are incomplete: only %.0f%% of the selected cases have a disability weight. Conditions without one are left out of YLD and DALYs.", cover))
   })
 
   # ---- map: always all counties; chosen counties are outlined ----
-  shapes <- local({
-    s <- NULL
-    function() {
-      if (is.null(s)) {
-        s <<- sf::st_simplify(sf::st_read(P("kenya_shape_files", "gadm41_KEN_1.shp"), quiet = TRUE), dTolerance = 500, preserveTopology = TRUE)
-        s$ck <<- ex_key(s$NAME_1)
-      }
-      s
-    }
-  })
   output$ex_map <- leaflet::renderLeaflet({
     f <- filt(); f$counties <- NULL
     g <- summ("county", f); g[, ck := ex_key(county)]
-    s <- shapes(); i <- match(s$ck, g$ck)
+    s <- load_shapes(); i <- match(s$ck, g$ck)
     v <- g[[input$ex_metric]][i]
     validate(need(any(!is.na(v)), "No values to map for this metric and selection (YLD and DALYs need a disability weight)."))
     pal <- leaflet::colorNumeric(c("#e3f3fb", "#8fd0ee", "#27aae1", "#1673b1", "#084887", "#04244a"), v, na.color = "#d9d9d9")
@@ -295,13 +324,13 @@ explorer_server <- function(input, output, session, version) {
     num <- setdiff(names(g), c("county", "year", "age_group", "sex", "condition", "records", "hidden"))
     DT::datatable(g, rownames = FALSE, colnames = unname(labs[names(g)]), filter = "top",
                   options = list(pageLength = 15, scrollX = TRUE, dom = "tip"), class = "display nowrap compact") |>
-      DT::formatRound(setdiff(num, "population"), 1) |> DT::formatRound(intersect(num, "population"), 0)
+      DT::formatRound(setdiff(num, c("population", count_cols(g))), 1) |> DT::formatRound(intersect(num, c("population", count_cols(g))), 0)
   }, server = TRUE)
   output$ex_dl <- downloadHandler(
     filename = function() sprintf("bod_%s_%s_%s.csv", input$ex_method, paste(c(input$ex_by, "table"), collapse = "_"), Sys.Date()),
     content = function(file) {
-      g <- data.table::copy(tbl()); g[hidden == TRUE, records := NA]
-      data.table::fwrite(g[, method := input$ex_method], file)
+      g <- whole_counts(tbl()); g[hidden == TRUE, records := NA]
+      data.table::fwrite(g[, method := method_label(input$ex_method)], file)
     })
 
   # ---- charts ----
@@ -327,7 +356,7 @@ explorer_server <- function(input, output, session, version) {
       }
       p <- ex_layout(p, metric_label(), "", barmode = "relative", bargap = 0.15)
       return(plotly::layout(p, xaxis = list(tickvals = ticks, ticktext = format(abs(ticks), big.mark = ",", trim = TRUE, scientific = FALSE)),
-                            yaxis = list(categoryorder = "array", categoryarray = EX_AGES, dtick = 1, tickfont = list(size = 13))))
+                            yaxis = list(categoryorder = "array", categoryarray = levels(g$age_group), dtick = 1, tickfont = list(size = 13))))
     }
     g <- g[!is.na(value)]
     if (kind %in% c("condition", "county")) {
@@ -341,7 +370,7 @@ explorer_server <- function(input, output, session, version) {
     }
     xv <- as.character(g[[kind]])
     cols <- if (kind == "sex") unname(EX_SEXCOL[xv]) else "#084887"
-    ord <- if (kind == "age_group") EX_AGES else if (kind == "sex") EX_SEXES else sort(unique(xv))
+    ord <- if (kind == "age_group") age_order(xv) else if (kind == "sex") in_order(xv, SEX_ORDER) else sort(unique(xv))
     p <- plotly::plot_ly(x = xv, y = g$value, type = "bar", marker = list(color = cols),
                          text = paste0(xv, "<br>", g$tip), hoverinfo = "text", textposition = "none")
     p <- ex_layout(p, names(EX_DIMS)[match(kind, EX_DIMS)], metric_label())
@@ -350,7 +379,8 @@ explorer_server <- function(input, output, session, version) {
 
   # ---- trends ----
   output$ex_records <- renderUI({
-    r <- ex_filter(dat(), filt())[, .(n = sum(records)), by = year][order(year)]
+    d <- dat(); i <- ex_rows(d, filt()); if (is.null(i)) i <- seq_len(nrow(d))
+    r <- d[i, .(n = sum(records)), by = year][order(year)]
     if (nrow(r)) p(class = "text-muted small mb-1", paste(if (identical(isolate(input$ex_method), "Triangulated")) "Records behind these choices (tracker records plus claims patients):" else "Tracker records behind these choices:", paste0(r$year, ": ", format(r$n, big.mark = ",", trim = TRUE), collapse = " | ")))
   })
   output$ex_trend <- plotly::renderPlotly({

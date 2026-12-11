@@ -1,0 +1,239 @@
+How the estimates are made
+Eight methods
+1
+Unadjusted
+Observed records
+
+Records counted exactly as they appear in the KHIS Tracker morbidity and mortality line-list, averaged per year.
+
+Calculation. Adjusted count = recorded count (weight 1).
+
+Keep in mind. Shows what was reported, not the full burden. Non-reporting facilities are not allowed for. It is left out of the Consensus.
+
+All tracker conditions, Kenya, per year: 754.3K cases · 49.7K deaths
+2
+M1 Facility
+Facility reporting weight
+
+Allows for facilities that did not report, separately for each county and KEPH level.
+
+Calculation. Adjusted count = recorded count ÷ reporting weight of facilities in that county and KEPH level. A weight of 0.25 turns 1 record into 4.
+
+Keep in mind. It assumes non-reporting facilities saw patients like those that reported. 1.1% of records fall in a county and level with a zero or missing weight and are counted as reported, with no adjustment. Weights above 1 are treated as 1, so the adjusted count is never below the reported count. Very small weights multiply records many times.
+
+All tracker conditions, Kenya, per year: 2.75M cases · 114.6K deaths
+3
+M2 Catchment
+Population served
+
+Weights by the share of the population covered by reporting facilities, so a large facility counts for more than a small one.
+
+Calculation. Adjusted count = recorded count ÷ catchment-population weight for that county and KEPH level.
+
+Keep in mind. It depends on the catchment-population estimates in the weights table. 1% of records have no usable weight and are counted as reported. Weights above 1 are treated as 1. Very small weights multiply records many times.
+
+All tracker conditions, Kenya, per year: 3.22M cases · 114.5K deaths
+4
+M3 BedCapacity
+Inpatient capacity
+
+Allows for non-reporting using inpatient bed capacity.
+
+Calculation. Adjusted count = recorded count ÷ one bed-capacity weight per county.
+
+Keep in mind. The same county weight is applied to every record, at all facility levels and in all years. It suits inpatient conditions better than conditions managed in clinics.
+
+All tracker conditions, Kenya, per year: 1.83M cases · 110.1K deaths
+5
+M1b Level4 6
+Hospital-level weight
+
+A weight based on Level 4 to 6 reporting, intended for conditions managed mainly in hospitals.
+
+Calculation. Adjusted count = recorded count ÷ one Level 4–6 weight per county.
+
+Keep in mind. The current code applies the county weight to all records, including Level 2 and 3 records. It does not restrict the records to hospitals.
+
+All tracker conditions, Kenya, per year: 1.83M cases · 139.4K deaths
+6
+M5 MOH718
+Reporting-rate correction
+
+Corrects using the county's MOH 718 inpatient morbidity and mortality reporting rate for each year.
+
+Calculation. Adjusted count = recorded count ÷ (MOH 718 reporting rate ÷ 100).
+
+Keep in mind. Not part of Consensus. Read with caution. The county rate is zero or missing in 126 of 188 county-years, so the national rate (10.7–14.0%) is used instead. Very low rates multiply counts many times, and this method gives far higher totals than the others.
+
+All tracker conditions, Kenya, per year: 9.19M cases · 569.9K deaths
+7
+Bayesian
+Spatial model with uncertainty
+
+A Bayesian spatial model (BYM2, fitted with INLA) in which neighbouring counties share information, which steadies estimates where records are few.
+
+Calculation. Negative-binomial model of M1-weighted counts by county, year and six age bands, with age and year effects, a county spatial effect and population as the offset. 500 posterior draws give the estimate and its 95% credible interval.
+
+Keep in mind. Fitted for conditions with at least 100 illness records; deaths are modelled only with at least 30 weighted deaths. Implausible fits are rejected. Where there is no accepted county fit, the median of M1, M2, M3 and M1b is shown. The model has no sex term or other covariates, and it builds on the M1 weights.
+
+All tracker conditions, Kenya, per year: 2.84M cases · 123.1K deaths
+8
+Consensus
+8th method · default view
+
+A single summary that no one weighting rule controls.
+
+Calculation. For each condition, county and measure: the median of M1, M2, M3, M1b and, where fitted, Bayesian. M5 is left out.
+
+Keep in mind. The range shown runs from the lowest to the highest of these methods. It measures disagreement between methods and is not a statistical confidence interval. The median limits the pull of one extreme method.
+
+All tracker conditions, Kenya, per year: 2.23M cases · 108.0K deaths
+9
+Triangulated
+Consensus checked against other sources
+
+Keeps the Consensus estimate where it is higher, and raises it where another source is higher. Where a programme register or a national figure holds the count itself, the figure follows it exactly. It is not one of the eight estimation methods.
+
+Calculation. Cases by condition and county: raised to SHA claims patients where higher (8 months, not scaled up; county of the treating facility; each patient counted once per condition). Then by condition nationally: utilisation unique patients (12 months). One utilisation figure judged implausible (prostate cancer) is left out (config/triangulation_exclusions.csv). Programme aggregates (malaria, asthma, diabetes, hypertension, epilepsy) set county cases. Dialysis, surgery claims, stroke, cancer, abortion, mental health, under-five pneumonia, gastroenteritis and dengue, and other KHIS reports (config/floor_sources.csv) raise county cases where higher. TB cases by county are set equal to programme notifications (the TIBU register where there is one, for example Kirinyaga; otherwise the KHIS aggregate), up or down. HIV cases are people living with HIV: the national figure (about 1.4 million, config/triangulation_anchors.csv) is set and shared to counties by people currently on ART (KHIS MOH 731); the national figure for new infections a year is shown for reference. Diabetes cases are people living with diabetes: the national figure (about 850,000; the IDF Diabetes Atlas puts adults aged 20–79 at about 831,000 in 2024) is set and shared to counties by KHIS outpatient diabetes diagnoses. Deaths by cause group: cause shares of registered deaths applied to the official expected deaths (KNBS Statistical Abstract 2026). No county has fewer deaths than were registered there. National case increases are shared to counties in proportion to the figures at that step; added deaths go to counties that fall short of their share of expected deaths. Claims have no deaths.
+
+Keep in mind. Apart from programme counts and the HIV and diabetes national figures, which are set, it can only go up, so errors or double counting in any source pass straight into the figure, and it does not lower implausibly high estimates. HIV and diabetes cases are counts of people living with the condition, while other causes count cases in the period. The sources cover different periods and count different things. Completeness adjustment assumes unregistered deaths have the same causes as registered ones. Its age and sex split (Shiny app) follows where claims exceed Consensus. Claims cover April to November 2025, so it should not be read as a trend. The forecast tab here uses health records only; the app also projects the Triangulated figure two years ahead.
+
+All tracker conditions, Kenya, per year: 21.57M cases · 320.3K deaths
+Formulas
+
+The formulas below follow the order in which the estimates are built: records are counted and adjusted for reporting (1), smoothed across neighbouring counties (2), combined (3), checked against other data sources (4), turned into health measures (5) and projected forward (6).
+
+Notation used throughout
+k county (47 counties); l KEPH level of the facility; y year; a age group; s sex; c one cell of county × level × year × age × sex.
+n number of KHIS Tracker records of the condition in a cell (illness records give cases, death records give deaths).
+Y number of years in the window (2022-2025, so Y=4 ). All figures are annual averages over this window.
+P KNBS projected population; P¯k its average over the window for county k .
+Ck the annual number of cases (or deaths) of the condition in county k ; the Kenya figure is the sum over counties, C=∑kCk .
+1Counting records and adjusting for reporting (M1–M5)
+Ck=1Y∑y∑c∈k,yround(ncwc*) wc*={min(wc,1) if w > 01 if the weight is missing, zero or negative
+Where
+wc the reporting weight of the method for that cell (table below): the share of the expected activity that reached the tracker.
+wc* the weight actually used, capped at 1.
+
+In words. Each record is divided by the share of activity that was reported. With a weight of 0.5, only half of the expected activity reached the tracker, so each record stands for two. The weight is capped at 1, so no method can lower a recorded count, and a missing weight leaves the count unchanged. The adjusted counts are added over the cells and years and divided by the number of years to give an annual average. The methods differ only in the weight they use:
+
+Method	Weight w	What the weight is
+Unadjusted	w=1	No adjustment: every record counts once, exactly as recorded in the KHIS Tracker.
+M1 Facility	w=wfac(k,l)	Facility reporting weight for the county k and KEPH level l: the share of facilities at that level that report to the tracker (facility weights file).
+M2 Catchment	w=Preporting(k,l)Pcatchment(k,l)	Population living in the catchment of the reporting facilities, divided by the catchment population of all facilities at that level.
+M3 BedCapacity	w=wbed(k)	One weight per county: the share of the county's inpatient beds that sit in reporting facilities.
+M1b Level 4–6	w=wL4–6(k)	One weight per county from the reporting of Level 4–6 hospitals only.
+M5 MOH 718	w=r718(k,y)100	County MOH 718 reporting rate (%) for that year; the national rate is used where the county rate is 0 or missing. Shown on its own and not part of Consensus.
+2Bayesian county spatial smoothing (BYM2) [1–5]
+Yk,y,a∼NegBin(μk,y,a,α) E(Yk,y,a)=μk,y,a, Var(Yk,y,a)=μk,y,a+αμk,y,a2
+Where
+Yk,y,a the M1-adjusted count (record ÷ facility weight, rounded) in county k, year y and age band a (six bands; the model has no sex split).
+μk,y,a the expected count in that cell.
+α the overdispersion: how much more the counts vary than a Poisson model allows. As α → 0 the model becomes Poisson. (In R-INLA, α = 1 ⁄ size.)
+
+In words. Tracker records come from a subset of facilities, so counties with few reporting sites give unstable raw rates. The model treats the adjusted count as negative binomial rather than Poisson, because facility data vary more than a Poisson model allows. A Poisson model would give credible intervals that are too narrow [6]; the negative binomial widens them so the precision of partial data is not overstated.
+
+Link to population, age, year and county.
+
+log μk,y,a=log Pk,y,a+β0+ηa+γy+bk
+log Pk,y,a is the offset: the log of the KNBS population of the cell, so that the model describes rates, and exp(β0) is the national baseline rate.
+ηa and γy are the age-band and year effects (vague N(0, 10⁴) priors).
+bk is the county effect: how far county k sits above or below the national rate once age and year are allowed for.
+
+The BYM2 county effect [3, 4].
+
+bk=1τ(φ·uk*+1−φ·vk) uk|u−k∼N(1dk∑j∈ne(k)uj,1dk) vk∼N(0,1)
+τ the precision: it sets how much counties differ overall. Penalised-complexity prior [5]: P(1 ⁄ √τ > 0.76) = 0.01.
+φ∈[0,1] the mixing parameter: the share of county variation that is shared with neighbours. Near 1, burden clusters in blocks of neighbouring counties (for example the Lake Victoria basin, the coast or the northern arid counties); near 0, county differences are local. Prior P(φ < 0.5) = 0.5.
+uk* the spatial part (intrinsic conditional autoregressive, ICAR): each county's value is centred on the average of its neighbours, ne(k) being the counties that share a border with k and dk their number. It is scaled so that its variance is about 1.
+vk the unstructured part: anomalies unique to county k.
+
+In words. As in empirical Bayes disease mapping [1, 2], a county with few records is pulled towards the average of its neighbours, and a county with many records keeps close to its own data. Because α already absorbs non-spatial noise, the county effect splits what remains into a neighbourhood pattern and local differences. Counties with very large counts (populous urban counties or a local outbreak) pull less on their rural neighbours than they would under a Poisson model.
+
+From the model to the published figure.
+
+CkBayes=1Y∑y,aμk,y,a
+
+The model is fitted with INLA [7]. The figure is the mean over 500 draws from the posterior distribution, and the 95% credible interval (CrI) runs from the 2.5th to the 97.5th percentile of the draws. A separate model is fitted for each condition, once for cases and once for deaths (deaths only where there are at least 30). A fit is rejected, and the classical Consensus used instead, if any draw is not finite or the 97.5th percentile exceeds 50 times the observed weighted count.
+
+3Consensus
+Ckcons=median{CkM1,CkM2,CkM3,CkM1b,CkBayes}
+
+In words. For each condition, county and measure, Consensus is the middle value of the four classical methods and, where a model was fitted, the Bayesian estimate. The median is used rather than the mean so that one method with an unusual weight cannot pull the figure. Unadjusted and M5 are left out.
+
+4Triangulated: checking against other data sources
+Cktri=max(Ckcons,Sk) (raise only) Cktri=Rk (programme count set, up or down) Cktri=N×Rk∑jRj (national figure set) Dktri≥Dkregistered
+Where
+Sk patients in SHA claims for the condition at facilities in county k (8 months, not scaled up), then other county reports such as dialysis, surgery, cancer and stroke (config/floor_sources.csv), and national utilisation patients.
+Rk a programme count for the county: TB notifications (TIBU register where available), KHIS outpatient diagnoses of malaria, asthma, hypertension and epilepsy.
+N a national figure (config/triangulation_anchors.csv): about 1.4 million people living with HIV, shared by people currently on ART in each county (KHIS MOH 731); about 850,000 people with diabetes (IDF: about 831,000 adults aged 20–79 in 2024 [11]), shared by KHIS outpatient diabetes diagnoses.
+Dkregistered deaths registered in the county (KNBS); deaths by cause follow the cause shares of registered deaths applied to the expected deaths.
+
+In words. Triangulated starts from Consensus and raises it wherever another source counts more people. Where a programme keeps its own count (TB, malaria and other KHIS aggregates) the figure is set to that count, up or down. For HIV and diabetes, where facility records cannot capture everyone living with the condition, the national total is set and shared to counties in proportion to the county counts; within the cause it is shared among conditions in proportion to their Consensus values. No county has fewer deaths than were registered there. It is not one of the eight estimation methods.
+
+5Health measures
+YLL=∑s,aDk,s,a×L(k,s,a,y) YLD=C×DW DALY=YLL+YLD rate per 100,000=valueP¯k×100,000
+Where
+D deaths in county k, sex s and age group a.
+L remaining life expectancy at that age (CEMA life tables for the county, sex and year; national value where missing; years after the latest table reuse its values).
+DW the disability weight of the condition (0 = full health, 1 = equivalent to death).
+
+In words. Years of life lost (YLL) count the years each death cut short. Years lived with disability (YLD) count cases weighted by how severe the condition is. Disability-adjusted life years (DALYs) add the two [10], and are incomplete where a condition has no disability weight. Rates divide by the average KNBS population of the county over the window: prevalence uses cases, mortality uses deaths.
+
+6Forecast
+C^k,t=C¯k×Pk,tP¯k 95% interval: C^f to C^×f, f=exp(tν0+n−1s2(1+1n)+1C¯k) s2=ν0s02+(n−1)vν0+n−1, ν0=3
+Where
+C¯k the average annual count over 2022-2025.
+Pk,t the KNBS projected population of the county in forecast year t (by age and sex in the app).
+v the variance of the yearly log rate over the n fit years of the series.
+s02 the median of that variance over all series with 10 or more cases a year: a shared starting point, so that short or noisy series borrow stability from the rest.
+tν0+n−1 the 97.5th percentile of Student's t distribution; 1 ⁄ C̄ adds the chance variation of small counts. The pooling of variances follows the empirical Bayes approach of Smyth [8].
+
+In words. The rate of each condition is held at its 2022-2025 level and applied to the projected population, 2 years ahead (2026, 2027): with only 4 years of data, a trend would not be reliable. The interval widens when the yearly rates of the series have moved around, and when counts are small.
+
+Cause forecast (Forecast tab).
+
+Ck,t∼NegBin(μk,t) log μk,t=log Pk,t+β0+βTXk,t+δ·t+uk
+
+Xk,t are county indicators from KDHS (4+ ANC visits, facility delivery, years of education, difficulty reaching care), standardised; uk is a county random effect (glmmTMB [9], NB2). t is the year centred on the fit years 2023, 2024, 2025; the yearly trend δ is bounded to ±0.15 and damped by a factor of 0.85 for each year after 2025. Draws from the coefficient covariance give the 95% interval.
+
+References
+Clayton, D., & Kaldor, J. (1987). Empirical Bayes estimates of age-standardized relative risks for use in disease mapping. Biometrics, 43(3), 671–681.
+Lawson, A. B. (2018). Bayesian disease mapping: Hierarchical modeling in spatial epidemiology (3rd ed.). CRC Press.
+Riebler, A., Sørbye, S. H., Simpson, D., & Rue, H. (2016). An intuitive Bayesian spatial model for disease mapping that accounts for scaling. Statistical Methods in Medical Research, 25(4), 1145–1165.
+Besag, J., York, J., & Mollié, A. (1991). Bayesian image restoration, with two applications in spatial statistics. Annals of the Institute of Statistical Mathematics, 43(1), 1–20.
+Simpson, D., Rue, H., Riebler, A., Martins, T. G., & Sørbye, S. H. (2017). Penalising model component complexity: A principled, practical approach to constructing priors. Statistical Science, 32(1), 1–28.
+Hilbe, J. M. (2011). Negative binomial regression (2nd ed.). Cambridge University Press.
+Rue, H., Martino, S., & Chopin, N. (2009). Approximate Bayesian inference for latent Gaussian models by using integrated nested Laplace approximations. Journal of the Royal Statistical Society: Series B, 71(2), 319–392.
+Smyth, G. K. (2004). Linear models and empirical Bayes methods for assessing differential expression in microarray experiments. Statistical Applications in Genetics and Molecular Biology, 3(1), Article 3.
+Brooks, M. E., Kristensen, K., van Benthem, K. J., Magnusson, A., Berg, C. W., Nielsen, A., Skaug, H. J., Mächler, M., & Bolker, B. M. (2017). glmmTMB balances speed and flexibility among packages for zero-inflated generalized linear mixed modeling. The R Journal, 9(2), 378–400.
+Murray, C. J. L. (1994). Quantifying the burden of disease: The technical basis for disability-adjusted life years. Bulletin of the World Health Organization, 72(3), 429–445.
+International Diabetes Federation. (2025). IDF Diabetes Atlas (11th ed.). International Diabetes Federation.
+
+References 1–5 cover the Bayesian county model; 6–11 cover the negative binomial likelihood, model fitting, the forecast interval, the cause forecast, DALYs and the diabetes national figure.
+
+Metrics
+
+Cases, deaths, YLL (deaths × county-sex-age life expectancy), YLD (cases × disability weight), DALYs = YLL + YLD, plus prevalence, mortality and DALY rate per 100,000. YLD and DALYs are partial where a disability weight is not available: the “DW coverage” warning shows what share of cases is covered.
+
+Kenya Burden of Diseases hierarchy
+
+Each ICD-11 condition maps to the most specific cause by longest code prefix (config/gbd2023_causes.csv), then rolls up through every level. The mapping is an editable draft; the audit file Outputs/gbd2023_icd11_mapping_audit.csv lists every condition and its cause. Drop the official IHME hierarchy in config/gbd2023_cause_hierarchy_official.csv to use IHME's list. Unmapped conditions: 5.91%.
+
+Forecast
+
+For each cause a negative-binomial mixed model (county random effect, log-population offset, linear trend) is fitted to the county-year consensus counts and projected 2 years ahead, to 2027. The horizon is kept short because the data cover only a few years. Covariates: 4+ ANC and facility delivery (KDHS 2022 and mini-KDHS 2025-26, interpolated and then frozen or damped-trend), years of education and access difficulties (KDHS 2022). The time trend is fitted on years with normal tracker volume (2023, 2024, 2025; roll-out years are excluded), damped over the horizon, and bounded; a cause whose model gives an implausible national level (outside 0.33–3× the window mean) falls back to a flat projection and is labelled so. Deaths and YLL per death are held at each county's window ratios. Intervals include parameter and drift uncertainty, not shocks such as epidemics or policy changes. Parents are sums of their children's draws.
+
+Data sources integrated
+KHIS Tracker morbidity and mortality line-list; MOH 718 reporting rates; facility register (KMHFL) and weights
+KNBS county population projections (all rates and the forecast); CEMA life-expectancy tables; disability weights
+SHA claims (parquet), aggregated service utilisation
+TB KHIS aggregate (notified cases), KHIS MOH 731 people currently on ART (shares the national HIV figure across counties)
+IHME estimates for selected causes, shown beside the methods for comparison only (not used in any estimate). Disability weights are used to estimate YLD and DALYs
+KNBS / CRVS registered deaths by cause and county registration completeness
+KDHS 2022 and mini-KDHS 2025-26 county indicators
+Caveats
+
+The tracker covers facility-recorded events, so outpatient-managed and community conditions are under-represented; claims and utilisation are lower bounds. Counties with few records are noisy. Treat DALYs for causes without disability weights as incomplete.
+
+UPDATE (10 December 2026): where another source changes the case count of a condition in a county (programme data, SHA claims, service utilisation, TB, HIV, national figures), every method, including Unadjusted, Consensus and Bayesian, shows the Triangulated cases. Methods differ in cases only where no other source applies. Deaths still differ by method. This replaces any statement above that Consensus or the other methods use health records only for cases.

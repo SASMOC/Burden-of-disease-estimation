@@ -69,3 +69,8 @@ POP_KEYS <- c(
 )
 
 message("[01_helpers.R] Helper functions loaded.")
+
+# A facility weight is the share of the true count that the records represent, so it
+# must lie in (0, 1]. A missing or zero weight leaves the record as reported (it was
+# previously deleted); a weight above 1 is capped (it previously shrank the count).
+bod_w <- function(w) ifelse(is.na(w) | w <= 0, 1, pmin(w, 1))

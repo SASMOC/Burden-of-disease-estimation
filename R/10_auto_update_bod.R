@@ -77,11 +77,46 @@ bod_standardise <- function(df, facilities_df) {
     dplyr::select(-org_code)
 }
 
+# --- 0b. Sex-specific conditions --------------------------------------------
+# A record whose condition can occur in only one sex (config/sex_specific_conditions.csv:
+# prostate, testis or male genital disease for men; ovary, cervix, uterus, female genital
+# disease, pregnancy and childbirth for women) is given that sex when it is recorded as the
+# other sex, as intersex or as unknown, so that no sex-specific condition is counted in the
+# other sex. The diagnosis is kept and the sex field is treated as the error.
+# Each correction is added to the log in Outputs/sex_corrections.csv.
+BOD_SEX_RULES <- "config/sex_specific_conditions.csv"
+# the only possible sex for each ICD-11 code ("female", "male"), NA where either sex is possible
+bod_sex_need <- function(code) {
+  code <- stringr::str_to_lower(code); need <- rep(NA_character_, length(code))
+  if (!file.exists(BOD_SEX_RULES)) return(need)
+  ru <- utils::read.csv(BOD_SEX_RULES, colClasses = "character")
+  ru <- ru[order(-nchar(ru$prefix)), ]                                  # most specific prefix first
+  for (i in seq_len(nrow(ru))) need[is.na(need) & startsWith(code, stringr::str_to_lower(ru$prefix[i]))] <- ru$sex[i]
+  need
+}
+bod_fix_sex <- function(store, log_file = "Outputs/sex_corrections.csv") {
+  if (is.null(store) || !nrow(store) || !file.exists(BOD_SEX_RULES)) return(store)
+  code <- stringr::str_to_lower(store$Final_Code); need <- bod_sex_need(code)
+  g <- store$gender
+  fix <- !is.na(need) & (is.na(g) | g != need)
+  if (!any(fix)) return(store)
+  dir.create(dirname(log_file), showWarnings = FALSE)
+  lg <- data.table::data.table(condition = substr(code[fix], 1, 4), recorded = data.table::fcoalesce(g[fix], "missing"), corrected_to = need[fix],
+                               mode = if ("mode" %in% names(store)) store$mode[fix] else NA_character_)[, .(records = .N), by = .(condition, recorded, corrected_to, mode)]
+  if (file.exists(log_file)) lg <- data.table::rbindlist(list(data.table::fread(log_file, colClasses = list(character = c("condition", "recorded", "corrected_to", "mode"))), lg), use.names = TRUE, fill = TRUE)[
+    , .(records = sum(records)), by = .(condition, recorded, corrected_to, mode)]
+  data.table::fwrite(lg[order(-records)], log_file)
+  message("[sex] ", sum(fix), " records of sex-specific conditions given the only possible sex (", BOD_SEX_RULES, "); log: ", log_file)
+  store$gender[fix] <- need[fix]
+  store
+}
+
 # --- 1. Ingest: append + de-duplicate --------------------------------------
 bod_ingest <- function(new_data, facilities_df) {
   store <- if (file.exists(BOD_STORE)) readRDS(BOD_STORE) else NULL
+  if (!is.null(store)) { fixed <- bod_fix_sex(store); if (!identical(fixed$gender, store$gender)) { store <- fixed; saveRDS(store, BOD_STORE) } }
   if (!is.null(new_data)) {
-    new <- bod_standardise(new_data, facilities_df)
+    new <- bod_fix_sex(bod_standardise(new_data, facilities_df), log_file = "Outputs/sex_corrections_new_extract.csv")
     n0 <- if (is.null(store)) 0L else nrow(store)
     store <- dplyr::bind_rows(new, store)   # new first, so a re-sent (corrected) Event replaces the old row
     store <- if ("Event" %in% names(store)) dplyr::distinct(store, Event, .keep_all = TRUE) else dplyr::distinct(store)
@@ -191,7 +226,7 @@ bod_classical <- function(rec, r, years) {
   all <- data.table::rbindlist(list(
     mk("Unadjusted", 1), mk("M1_Facility", w_fac), mk("M2_Catchment", w_cat),
     mk("M3_BedCapacity", w_bed), mk("M1b_Level4_6", w_l46), mk("M5_MOH718", w_718)))
-  all[, v := data.table::fifelse(is.na(w) | w == 0, 0, round(cases / w))]
+  all[, v := round(cases / bod_w(w))]
   all[, yll := data.table::fifelse(mode == "Mortality", v * data.table::fcoalesce(le, 0), 0)]
   # county x year series (feeds the county tables and the forecast), then annual averages
   cy <- all[mode %in% c("Morbidity", "Mortality"), .(cases = sum(v[mode == "Morbidity"]), deaths = sum(v[mode == "Mortality"]),
@@ -203,13 +238,33 @@ bod_classical <- function(rec, r, years) {
 }
 
 # --- 5. Bayesian model for one condition (cases + deaths -> all metrics) ----
+# Cases and deaths are adjusted BEFORE the Bayesian fit: in each county where triangulation
+# changed a figure (Cache/bayes_targets.rds, written by the dashboard), the yearly records are
+# rescaled to it, keeping their year and age mix (national mix where the county has none).
+bod_adjust_counts <- function(d, tg, col, n_years) {
+  tg <- tg[!is.na(tg[[col]]), ]
+  if (is.null(tg) || !nrow(tg)) return(d)
+  mix <- stats::ave(d$y, d$Year, d$age_band, FUN = sum)
+  if (!sum(mix)) mix <- d$population
+  for (i in seq_len(nrow(tg))) {
+    r <- which(d$ck == tg$ck[i]); if (!length(r)) next
+    w <- if (sum(d$y[r]) > 0) d$y[r] else mix[r]
+    x <- w / sum(w) * tg[[col]][i] * n_years
+    y <- floor(x); left <- round(sum(x)) - sum(y)          # whole numbers that keep the county total
+    if (left > 0) { j <- order(x - y, decreasing = TRUE)[seq_len(left)]; y[j] <- y[j] + 1 }
+    d$y[r] <- y
+  }
+  d
+}
 bod_dat <- function(cd, inp, side) {
   rec <- inp$morb_or_mort[[side]]
   rec <- rec[startsWith(rec$Final_Code, cd), ]
-  inp$grid |>
+  d <- inp$grid |>
     dplyr::left_join(rec |> dplyr::group_by(ck, Year, age_band) |>
                        dplyr::summarise(y = round(sum(w_case)), .groups = "drop"), by = c("ck", "Year", "age_band")) |>
     dplyr::mutate(y = tidyr::replace_na(y, 0), year_factor = factor(Year), log_pop = log(population))
+  d <- bod_adjust_counts(d, inp$target[inp$target$cond == cd, ], if (side == "morb") "cases" else "deaths", length(inp$years))
+  d
 }
 bod_fingerprint <- function(cd, inp, r, dw) {
   rlang::hash(list(bod_dat(cd, inp, "morb")[, c("ck", "Year", "age_band", "y")],
@@ -225,7 +280,7 @@ bod_bayes_one <- function(cd, inp, r, dw, n_samp = 500, min_deaths = 30) {
         hyper = list(prec = list(prior = "pc.prec", param = c(0.76, 0.01)),
                      phi  = list(prior = "pc",      param = c(0.5, 0.5))))
     fit <- tryCatch(INLA::inla(fml, family = "nbinomial", data = dat, offset = log_pop,
-                               control.fixed = list(mean = 0, prec = 1e-4, mean.intercept = 0, prec.intercept = 1e-4),
+                               control.fixed = list(mean = 0, prec = 1, mean.intercept = 0, prec.intercept = 1e-4),
                                control.predictor = list(compute = TRUE, link = 1),
                                control.compute = list(config = TRUE), num.threads = "1:1", verbose = FALSE),
                     error = function(e) NULL)
@@ -236,6 +291,9 @@ bod_bayes_one <- function(cd, inp, r, dw, n_samp = 500, min_deaths = 30) {
     # reject diverged fits: non-finite or implausibly far above the observed adjusted count
     if (!all(is.finite(tot)) || stats::quantile(tot, 0.975) > 50 * max(sum(dat$y) / length(years), 1)) {
       message("[bayes] ", cd, " ", side, ": diverged fit rejected"); return(NULL) }
+    fit_ratio <- stats::median(colSums(mat)) / max(sum(dat$y), 1)   # the fit must reproduce the counts it was given
+    if (fit_ratio < 0.8 || fit_ratio > 1.25) {
+      message("[bayes] ", cd, " ", side, ": fitted/observed ", round(fit_ratio, 2), ", rejected"); return(NULL) }
     list(dat = dat, mat = mat)
   }
   cs <- fit_side("morb"); ds <- fit_side("mort")
@@ -336,11 +394,13 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
     dplyr::left_join(sf::st_drop_geometry(shp)[, c("ck", "idx")], by = "ck") |>
     dplyr::left_join(r$popcell, by = c("ck", "Year", "age_band")) |> dplyr::filter(!is.na(population), population > 0)
   rec_w <- rec |> dplyr::left_join(r$w_fac, by = c("county", "keph_level_name" = "Keph level")) |>
-    dplyr::mutate(w_case = safe_div(1, weights_by_facility), ck = .ckey(county), age_band = .age_band(age_group)) |>
+    dplyr::mutate(w_case = 1 / bod_w(weights_by_facility), ck = .ckey(county), age_band = .age_band(age_group)) |>
     dplyr::filter(!is.na(age_band), ck %in% shp$ck)
   inp <- list(years = years, grid = grid,
               morb_or_mort = list(morb = dplyr::filter(rec_w, mode == "Morbidity"),
                                   mort = dplyr::filter(rec_w, mode == "Mortality")))
+  tg_file <- "Cache/bayes_targets.rds"
+  inp$target <- if (file.exists(tg_file)) as.data.frame(readRDS(tg_file)) else data.frame(cond = character(0), ck = character(0), cases = numeric(0), deaths = numeric(0))
   ncase <- table(inp$morb_or_mort$morb$cond)
   todo <- names(ncase)[ncase >= min_cases_bayes]
   if (!is.null(bayes_only)) todo <- intersect(todo, bayes_only)
@@ -360,7 +420,7 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
     if (!force && has_c && nrow(old) && file.exists(cell_file) &&
         identical(unique(old$fingerprint), bod_fingerprint(cd, inp_cd, r, dwv[[cd]]))) return(NULL)  # unchanged (national, county AND year-age cached)
     res <- tryCatch(bod_bayes_one(cd, inp_cd, r, dwv[[cd]]), error = function(e) { message("[bayes] ", cd, ": ", conditionMessage(e)); NULL })
-    if (is.null(res)) return(NULL)
+    if (is.null(res)) { unlink(cell_file); return(list(failed = cd)) }   # drop the stale fit: classical figures are used
     saveRDS(list(cond = cd, window = window, fingerprint = res$national$fingerprint[1], cells = res$cell), cell_file)
     list(nat = dplyr::mutate(res$national, cond = cd, window = window),
          cty = dplyr::mutate(res$county, cond = cd, window = window))
@@ -371,6 +431,8 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
     gl <- parallel::mclapply(chunk, fit_cd, mc.cores = workers, mc.preschedule = FALSE)
     gl <- gl[vapply(gl, function(z) is.list(z) || is.data.frame(z), TRUE)]
     adopt <- gl[vapply(gl, is.data.frame, TRUE)]; gl <- gl[vapply(gl, is.list, TRUE) & !vapply(gl, is.data.frame, TRUE)]
+    failed <- unlist(lapply(gl, `[[`, "failed"))
+    if (length(failed)) { cache <- cache[!(cache$cond %in% failed & cache$window == window), ]; ccache <- ccache[!(ccache$cond %in% failed & ccache$window == window), ] }
     got <- dplyr::bind_rows(c(lapply(gl, `[[`, "nat"), adopt)); gotc <- dplyr::bind_rows(lapply(gl, `[[`, "cty"))
     if (nrow(got)) cache <- dplyr::bind_rows(cache[!cache$cond %in% got$cond, ], got)
     if (nrow(gotc)) ccache <- dplyr::bind_rows(ccache[!(ccache$cond %in% gotc$cond & ccache$window == window), ], gotc)
@@ -392,7 +454,9 @@ update_bod <- function(new_data = NULL, n_years = 4, include_partial = FALSE, le
   m1 <- long_cl |> dplyr::filter(method == "M1_Facility", metric %in% c("cases", "deaths")) |>
     dplyr::select(cond, metric, m1 = estimate)
   chk <- long_b |> dplyr::filter(metric %in% c("cases", "deaths")) |> dplyr::left_join(m1, by = c("cond", "metric")) |>
-    dplyr::mutate(bad = is.na(upper) | upper > 50 * pmax(dplyr::coalesce(m1, 0), 1)) |>
+    dplyr::left_join(inp$target |> tidyr::pivot_longer(c(cases, deaths), names_to = "metric", values_to = "tg") |>
+      dplyr::group_by(cond, metric) |> dplyr::summarise(tg = sum(tg, na.rm = TRUE), .groups = "drop"), by = c("cond", "metric")) |>
+    dplyr::mutate(bad = is.na(upper) | upper > 50 * pmax(dplyr::coalesce(m1, 0), dplyr::coalesce(tg, 0), 1)) |>
     dplyr::filter(bad) |> dplyr::select(cond, metric)
   bad_cases  <- chk$cond[chk$metric == "cases"]
   bad_deaths <- chk$cond[chk$metric == "deaths"]
@@ -578,6 +642,9 @@ r_names <- function(conds) {
   icd <- icd |> dplyr::mutate(code = stringr::str_to_lower(Code),
                               title = dplyr::coalesce(Level6, Level5, Level4, Level3, Level2, Level1))
   t <- icd$title[match(conds, icd$code)]
+  # titles missing from (or wrong in) the ICD file: config/icd11_name_overrides.csv (code, name)
+  ov <- tryCatch(utils::read.csv("config/icd11_name_overrides.csv", stringsAsFactors = FALSE, colClasses = "character"), error = function(e) NULL)
+  if (!is.null(ov) && nrow(ov)) { o <- ov$name[match(conds, stringr::str_to_lower(ov$code))]; t <- dplyr::coalesce(o, t) }
   stats::setNames(dplyr::coalesce(t, conds), conds)
 }
 
