@@ -5,7 +5,9 @@
 # the same cause roll-up as dashboard/index.html. Cases that a programme count
 # sets (asthma, diabetes, hypertension, epilepsy, malaria, TB) follow that
 # year's own KHIS figure in the methods that carry the triangulated figure.
-# SHA claims, utilisation and national figures are one figure for all years.
+# SHA claims, utilisation and national figures are one figure for all years:
+# for a single year they are held at the same rate and applied to that year's
+# KNBS projected population (the four-year average is unchanged).
 # Run after a rebuild: Rscript R/27_year_view.R
 # =============================================================================
 suppressMessages({library(data.table); library(dplyr)})
@@ -19,7 +21,7 @@ M <- unlist(D$meta$methods)
 CK <- vapply(D$counties, function(c) key(c$name), "")
 nodes <- rbindlist(lapply(D$nodes, function(n) data.table(id = n$id, name = n$name, parent = if (is.null(n$parent)) NA_character_ else n$parent)))
 CO <- rbindlist(lapply(D$cond, function(c) data.table(cond = tolower(c$code), code = c$code, unit = c$unit,
-  dw = if (is.numeric(c$dw)) c$dw else NA_real_, big = !is.null(c$km) || isTRUE(c$big))))
+  dw = if (is.numeric(c$dw)) c$dw else NA_real_, other = !is.null(c$sc), big = !is.null(c$km) || isTRUE(c$big))))
 up <- function(u) { out <- "ALL"; while (!is.na(u) && u %in% nodes$id) { out <- c(out, u); u <- nodes$parent[match(u, nodes$id)] }; unique(out) }
 cn <- rbindlist(lapply(unique(CO$unit), function(u) data.table(unit = u, node = up(u))))
 cn <- merge(CO[, .(cond, unit)], cn, by = "unit", allow.cartesian = TRUE)
@@ -72,6 +74,16 @@ X[, avg := sum(cases) / length(years), by = .(method, ck, cond)]       # a set f
 set(X, hit, "cases", X$avg[hit] * X$f[hit]); X[, avg := NULL]
 w <- CO$dw[match(X$cond[hit], CO$cond)]
 set(X, hit, "yld", X$cases[hit] * w); set(X, hit, "dalys", fcoalesce(X$cases[hit] * w, 0) + X$yll[hit])
+# other conditions with a one-figure source: the level grows with the county's population
+P <- fread("config/knbs_population_projection.csv")[year %in% years, .(p = sum(as.numeric(population))), by = .(ck = key(ck), Year = year)]
+P[, g := p / mean(p) - 1, by = ck]
+X[, g := P$g[match(paste(X$ck, X$Year), paste(P$ck, P$Year))]]
+pop_hit <- setdiff(which(X$cond %in% CO$cond[CO$other] & X$method != "Unadjusted" & !(X$method == "Bayesian" & X$cond %in% fitted) & !is.na(X$g)), hit)
+X[, avg := sum(cases) / length(years), by = .(method, ck, cond)]
+set(X, pop_hit, "cases", pmax(0, X$cases[pop_hit] + X$avg[pop_hit] * X$g[pop_hit])); X[, c("avg", "g") := NULL]
+w <- CO$dw[match(X$cond[pop_hit], CO$cond)]
+set(X, pop_hit, "yld", X$cases[pop_hit] * w); set(X, pop_hit, "dalys", fcoalesce(X$cases[pop_hit] * w, 0) + X$yll[pop_hit])
+cat("conditions following population:", uniqueN(X$cond[pop_hit]), "| set by a yearly programme report:", uniqueN(X$cond[hit]), "\n")
 X[, f := NULL]
 X[cond %in% CO$cond[is.na(CO$dw)], yld := NA_real_]
 
@@ -92,9 +104,10 @@ for (y in years) {
     cd <- CO$cond[i]; n <- nat_s[[cd]]
     j <- if (is.null(n)) rep(NA_integer_, length(M)) else match(M, n$method)
     mat <- lapply(V, function(v) if (is.null(n)) rep(0, length(M)) else num(n[[v]][j]))
+    if (is.na(CO$dw[i])) mat[[5]] <- rep(NA_real_, length(M))   # no disability weight: no DALYs for the condition, as in the all-years view
     o <- list(c = mat[[1]], d = mat[[2]][match(k, M)], a = mat[[5]][match(k, M)], m = mat)
     if (CO$big[i]) { s <- cty_s[[cd]]
-      o$km <- lapply(M, function(md) { if (is.null(s)) return(NULL); z <- s[method == md]; if (!nrow(z)) return(NULL); z <- z[match(CK, z$ck)]; lapply(V, function(v) num(z[[v]])) }) }
+      o$km <- lapply(M, function(md) { if (is.null(s)) return(NULL); z <- s[method == md]; if (!nrow(z)) return(NULL); z <- z[match(CK, z$ck)]; lapply(V, function(v) if (v == "dalys" && is.na(CO$dw[i])) rep(NA_real_, length(CK)) else num(z[[v]])) }) }
     o
   }), CO$code)
   js <- jsonlite::toJSON(list(est = est, cond = cj), auto_unbox = TRUE, na = "null", null = "null")

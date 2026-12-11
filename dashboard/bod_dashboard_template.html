@@ -278,7 +278,7 @@ function initControls() {
   $("#county").onchange = e => { st.county = +e.target.value; render() };
   $("#year").innerHTML = `<option value="0">All years (average)</option>` + WIN_YEARS.map(y => `<option value="${y}">${y}</option>`).join("");
   $("#year").onchange = e => pickYear(e.target.value);
-  const tabs = [["overview","Overview"],["home","Patient flow & hierarchy"],["cause","Cause summary"],["map","Map & counties"],["methods","Methods compared"],["cond","Conditions"],["fc","Forecast to " + MT.fyears[MT.fyears.length - 1]],["tri","Triangulation"],["codem","Death model"],["doc","Methods & data"]];
+  const tabs = [["overview","Overview"],["home","Patient flow & hierarchy"],["cause","Cause summary"],["map","Map & counties"],["methods","Methods compared"],["cond","Conditions"],["fc","Forecast to " + MT.fyears[MT.fyears.length - 1]],["tri","Triangulation"],["codem","Death model"],["diag","Diagnostics & sensitivity"],["doc","Methods & data"]];
   $("#tabs").innerHTML = tabs.map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join("");
   $("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) { st.tab = b.dataset.t; render() } };
   $("#theme").onclick = () => { const r = document.documentElement; const cur = r.dataset.theme || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
@@ -836,7 +836,7 @@ function vHier(el) {
 
 function vCond(el) {
   const units = new Set(descendants(st.node)); const rows = D.cond.filter(c => units.has(c.unit));
-  el.innerHTML = `<div id="cdetail"></div><div class="card"><h3>ICD-11 conditions in ${NODES[st.node].name}</h3><div class="sub">National annual cases by method; the selected method is highlighted. ${rows.length} conditions (top 400 shown; filter to find any). <b>Click a condition</b> for all metrics, counties and linked data sources.</div>
+  el.innerHTML = `<div id="cdetail"></div><div class="card"><h3>ICD-11 conditions in ${NODES[st.node].name}</h3><div class="sub">National cases by method, ${MT.window}${st.year ? "" : " (yearly average)"}; the selected method is highlighted. ${rows.length.toLocaleString()} condition${rows.length === 1 ? "" : "s"}${rows.length > 400 ? " (top 400 shown; filter to find any)" : ""}. <b>Click a condition</b> for all metrics, counties and linked data sources.</div>
     <input type="text" id="cq" placeholder="Filter by code or name…" style="max-width:340px;margin-bottom:8px">
     <div class="scroll"><table class="t" id="cdt"><thead><tr><th>Condition</th><th>Code</th>${METHODS.map(m => `<th>${mlab(m)}</th>`).join("")}<th>Deaths (comb.)</th><th>DALYs (comb.)</th></tr></thead><tbody></tbody></table></div></div>`;
   const mi = METHODS.indexOf(st.method);
@@ -1810,6 +1810,62 @@ function downloadView() {
   const blob = new Blob([rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n")], {type:"text/csv"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `bod_${NODES[n].name.replace(/\W+/g, "_")}.csv`; a.click();
 }
+/* ---------- Diagnostics & sensitivity (lib/diag.js, written by R/29_diagnostics.R) ---------- */
+function vDiag(el) {
+  if (!window.DIAG) {
+    el.innerHTML = `<div class="card"><p class="note">Loading diagnostics…</p></div>`;
+    if (!window.DIAG_LOADING) { window.DIAG_LOADING = true; const s = document.createElement("script"); s.src = "lib/diag.js";
+      s.onload = () => { if (st.tab === "diag") render() };
+      s.onerror = () => { window.DIAG_LOADING = false; el.innerHTML = `<div class="card"><p class="note">No diagnostics file. Run Rscript R/29_diagnostics.R.</p></div>` };
+      document.body.appendChild(s); }
+    return;
+  }
+  const G = window.DIAG, n = st.node, ci = st.county, deaths = ["d", "y"].includes(MET[st.metric].f);
+  const what = deaths ? "deaths" : "cases", What = deaths ? "Deaths" : "Cases", place = cname(ci);
+  const alone = (node, i) => { const s = G.sens[node]; if (!s) return 0; const a = s[what][i]; return ci < 0 ? a.reduce((p, q) => p + (q || 0), 0) : (a[ci] || 0) };
+  const final = node => val(node, "Triangulated", deaths ? "deaths" : "cases", ci) || 0;
+  const v = G.methods.map((m, i) => alone(n, i)), adj = v.slice(1), lo = Math.min(...adj), hi = Math.max(...adj), tri = final(n);
+  const times = (a, b) => b > 0 ? (a / b).toFixed(1) + "×" : "–";
+  const kids = (KIDS[n] || []).map(k => ({k, v:G.methods.map((m, i) => alone(k, i)), t:final(k)})).filter(r => r.t > 0 || r.v.some(x => x > 0)).sort((a, b) => b.t - a.t);
+  const src = (G.src[n] || []).map(r => ({s:r[0], n:r[1], b:r[deaths ? 4 : 2], t:r[deaths ? 5 : 3]})).sort((a, b) => b.t - a.t);
+  const sumB = src.reduce((p, r) => p + r.b, 0), sumT = src.reduce((p, r) => p + r.t, 0);
+  const units = n === "ALL" ? null : new Set(descendants(n));
+  const bay = G.bayes.rows.filter(r => !units || units.has(r[2])).map(r => ({code:r[0], name:r[1], fed:r[3], fit:r[4], w:r[5], q:r[3] > 0 ? r[4] / r[3] : null}));
+  const big = bay.filter(r => r.fed >= 100), inside = big.filter(r => r.q >= 0.8 && r.q <= 1.25).length;
+  const med = a => { const s = a.filter(x => x != null).sort((p, q) => p - q); return s.length ? s[Math.floor(s.length / 2)] : null };
+  const worst = big.slice().sort((a, b) => Math.abs(Math.log(b.q || 1e-9)) - Math.abs(Math.log(a.q || 1e-9))).slice(0, 15);
+  const table = (id, head, rows) => `<div class="scroll"><table class="t" id="${id}"><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const pc = x => x == null ? "–" : (x * 100).toFixed(0) + "%";
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><h3>1. How much do the methods differ on their own?</h3>
+      <div class="sub">${What} a year, ${NODES[n].name}, ${place}, ${BASE.win}. Each method as applied to tracker records, <b>before</b> programme data, KHIS aggregates, SHA claims or vital statistics are added. Elsewhere in the dashboard these methods carry the Triangulated figure, so their agreement there is by construction and is not independent confirmation.</div>
+      <div class="kpis">${kpi("Lowest adjusted method", fmt(lo), mlab(G.methods[1 + adj.indexOf(lo)]))}${kpi("Highest adjusted method", fmt(hi), mlab(G.methods[1 + adj.indexOf(hi)]))}${kpi("Highest over lowest", times(hi, lo), "spread from the choice of method")}${kpi("Triangulated", fmt(tri), times(tri, (lo + hi) / 2) + " the middle of that range")}</div>
+      <div id="p_dg" class="plot"></div>
+      ${kids.length ? `<h4>Causes within ${NODES[n].name}</h4>` + table("dg_kids", ["Cause", ...G.methods.map(mlab), "Triangulated"], kids.map(r => [NODES[r.k].name, ...r.v.map(x => fmt(x)), `<b>${fmt(r.t)}</b>`])) : ""}</div>
+    <div class="card" style="margin-bottom:14px"><h3>2. How much do the other data sources change the figure?</h3>
+      <div class="sub">${What} a year, ${NODES[n].name}, Kenya. “Records only” is the median of M1, M2, M3 and M1b. Conditions are grouped by the sources that change their ${deaths ? "figures" : "case counts"}. Without the other sources the total would be ${fmt(sumB)}; with them it is ${fmt(sumT)} (${times(sumT, sumB)}).</div>
+      ${table("dg_src", ["Sources used for the condition", "Conditions", "Records only", "With sources", "Change"], src.map(r => [r.s, r.n.toLocaleString(), fmt(r.b), fmt(r.t), (r.t >= r.b ? "+" : "−") + fmt(Math.abs(r.t - r.b))]))}</div>
+    <div class="card" style="margin-bottom:14px"><h3>3. Bayesian model: does the fit reproduce what it was given?</h3>
+      <div class="sub">${NODES[n].name}, Kenya. ${bay.length.toLocaleString()} fitted conditions (${G.bayes.fitted.toLocaleString()} of ${G.bayes.conditions.toLocaleString()} in all). A fit was rejected if its middle draw was more than 25% from its input; the mean shown here can differ slightly more. This checks the fit against its own input, not against the true burden.</div>
+      <div class="kpis">${kpi("Median fitted ÷ input", med(big.map(r => r.q)) == null ? "–" : med(big.map(r => r.q)).toFixed(2), "conditions with 100+ cases")}${kpi("Within 80–125% of input", big.length ? pc(inside / big.length) : "–", `${inside} of ${big.length} conditions`)}${kpi("Median 95% interval width", pc(med(bay.map(r => r.w))), "relative to the estimate")}</div>
+      <div id="p_dgb" class="plot"></div>
+      ${worst.length ? `<h4>Furthest from their input (100+ cases)</h4>` + table("dg_worst", ["Condition", "Code", "Input", "Fitted", "Fitted ÷ input", "Interval width"], worst.map(r => [r.name, r.code, fmt(r.fed), fmt(r.fit), r.q.toFixed(2), pc(r.w)])) : ""}</div>
+    <div class="card" style="margin-bottom:14px"><h3>4. Death model: error on data held out</h3>
+      <div class="sub">All causes modelled, Kenya. “Gain” is how much lower the error is than a model using reporting level alone. A 95% interval should contain about 95% of held-out values.</div>
+      ${G.codem.length ? table("dg_codem", ["Cause", "Models", "Gain, cross-validation", "Gain, latest year held out", "Interval coverage, cross-validation", "Interval coverage, latest year"], G.codem.map(r => [r.cause, r.models, pc(1 - r.ensemble_rmse_cv / r.null_rmse_cv), pc(1 - r.ensemble_rmse_latest_year / r.null_rmse_latest_year), pc(r.coverage95_cv), pc(r.coverage95_latest_year)])) : `<p class="note">No validation results saved.</p>`}</div>
+    <div class="card" style="margin-bottom:14px"><h3>5. Forecast back-test: 2025 predicted from earlier years</h3>
+      <div class="sub">Kenya Burden of Diseases causes, all of them together. Test run on ${G.backtest_date || "an unknown date"}.</div>
+      ${G.backtest.length ? table("dg_bt", ["Level", "Measure", "Series", "Inside the 95% interval", "Median error"], G.backtest.filter(r => r.method === "Triangulated").map(r => [r.level, r.measure, r.series.toLocaleString(), r.inside_95_pct + "%", r.median_abs_error_pct + "%"])) : `<p class="note">No back-test saved.</p>`}</div>
+    <div class="card"><h3>What is not tested here</h3><p class="note">These need the models to be run again: information criteria (WAIC, CPO) for the Bayesian fits, the effect of other prior settings, other assumptions about how complete death registration is, and leaving out one data source at a time. The year selector does not apply to this tab.</p></div>`;
+  const labs = [...G.methods.map(mlab), "Triangulated"], y = [...v, tri], col = [...G.methods.map(m => mcol(m)), mcol("Triangulated")];
+  plot("p_dg", [{type:"bar", orientation:"h", y:labs, x:y, marker:{color:col}, text:y.map(x => fmt(x)), textposition:"outside", cliponaxis:false, hovertemplate:"%{y}: %{x:,.0f}<extra></extra>"}],
+    {margin:{l:170, r:70, t:6, b:40}, yaxis:{autorange:"reversed", gridcolor:"rgba(0,0,0,0)"}, xaxis:{title:What + " a year"}});
+  const pts = bay.filter(r => r.fed > 0 && r.fit > 0), ext = pts.length ? [Math.min(...pts.map(r => r.fed)), Math.max(...pts.map(r => r.fed))] : [1, 10];
+  plot("p_dgb", [{type:"scatter", mode:"markers", x:pts.map(r => r.fed), y:pts.map(r => r.fit), text:pts.map(r => r.code + " " + r.name), marker:{color:css("--navy"), size:7, opacity:0.55}, hovertemplate:"%{text}<br>input %{x:,.0f}<br>fitted %{y:,.0f}<extra></extra>", name:"Condition"},
+      {type:"scatter", mode:"lines", x:ext, y:ext, line:{color:css("--orange"), width:2, dash:"dash"}, name:"Fitted = input", hoverinfo:"skip"}],
+    {xaxis:{type:"log", title:"Cases a year given to the model"}, yaxis:{type:"log", title:"Cases a year fitted"}, margin:{l:70, r:16, t:6, b:70}});
+  ["dg_kids", "dg_src", "dg_worst", "dg_codem"].forEach(id => { const t = document.getElementById(id); if (t) sortable(t) });
+}
+
 const YEAR_TABS = ["cause", "map", "methods", "cond"];       // tabs that follow the Year selector
 const BASE = {est: D.est, win: MT.window, cond: D.cond.map(c => ({c: c.c, d: c.d, a: c.a, m: c.m, km: c.km}))};
 const WIN_YEARS = (() => { const [a, b] = BASE.win.split(/[^0-9]+/).map(Number); return Array.from({length: b - a + 1}, (_, i) => a + i); })();
@@ -1820,7 +1876,7 @@ function applyYear() {
   MT.window = y ? String(y) : BASE.win;
   const note = $("#yearnote"); if (!note) return;
   note.textContent = !st.year ? "Yearly average. Pick a year to see that year alone."
-    : y ? "Programme counts (KHIS, TB) are that year's report. SHA claims and national figures are one figure for all years."
+    : y ? "Programme counts (KHIS, TB) are that year's report. SHA claims and national figures have one figure for all years: each year applies the same rate to its own population."
         : "This tab shows all years: the year applies to Cause summary, Map, Methods compared and Conditions.";
 }
 function pickYear(v) {
@@ -1839,7 +1895,7 @@ function render() {
   if (to) to.textContent = tl;
   triPop(tl);
   pfStop(); lbStop(); crumb(); syncHier(); hideTip(); $("#crumb").style.display = st.tab === "overview" ? "none" : ""; document.querySelectorAll("body > header, body > .controls").forEach(e => e.style.display = st.tab === "overview" ? "none" : "");
-  const el = $("#view"); ({home:vFlowHier, overview:vAbout, cause:vCause, map:vMap, methods:vMethods, cond:vCond, fc:vFc, tri:vTri, codem:vCodem, doc:vDoc}[st.tab])(el);
+  const el = $("#view"); ({home:vFlowHier, overview:vAbout, cause:vCause, map:vMap, methods:vMethods, cond:vCond, fc:vFc, tri:vTri, codem:vCodem, diag:vDiag, doc:vDoc}[st.tab])(el);
 }
 /* ---------- assistant bridge: the Shiny app's assistant asks what is on screen and can open a view ---------- */
 addEventListener("message", e => {
